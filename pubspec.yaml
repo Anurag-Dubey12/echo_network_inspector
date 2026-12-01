@@ -1,0 +1,34 @@
+name: echo_network_inspector
+description: Inspect Flutter HTTP requests, WebSocket messages, and embedded WebView activity in one timeline.
+version: 0.0.1
+
+environment:
+  sdk: ^3.12.0
+  flutter: '>=3.44.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  dio: ^5.9.0
+  http: ^1.5.0
+  package_info_plus: ^10.2.2
+  share_plus: ^13.3.0
+  stream_channel: ^2.1.4
+  web_socket_channel: ^3.0.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+screenshots:
+  - description: Grouped HTTP exchanges and individual stream events in the activity view.
+    path: doc/screenshots/activity.png
+  - description: Request headers and an expandable JSON preview in dark mode.
+    path: doc/screenshots/request-details.png
+  - description: A waterfall showing how requests and stream events overlap.
+    path: doc/screenshots/waterfall.png
+  - description: Timing metrics and HTTP outcome distributions in dark mode.
+    path: doc/screenshots/statistics.png
+  - description: Two completed HTTP exchanges compared using their captured fields.
+    path: doc/screenshots/comparison.png

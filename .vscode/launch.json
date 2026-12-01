@@ -1,0 +1,39 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Echo sample · selected device",
+      "type": "dart",
+      "request": "launch",
+      "cwd": "${workspaceFolder}/example",
+      "program": "${workspaceFolder}/example/lib/main.dart",
+      "flutterMode": "debug"
+    },
+    {
+      "name": "Echo sample · Alice notifications",
+      "type": "dart",
+      "request": "launch",
+      "cwd": "${workspaceFolder}/example",
+      "program": "${workspaceFolder}/example/lib/main.dart",
+      "toolArgs": ["--dart-define=ALICE_NOTIFICATIONS=true"],
+      "flutterMode": "debug"
+    },
+    {
+      "name": "Echo sample · Chrome",
+      "type": "dart",
+      "request": "launch",
+      "cwd": "${workspaceFolder}/example",
+      "program": "${workspaceFolder}/example/lib/main.dart",
+      "deviceId": "chrome",
+      "flutterMode": "debug"
+    },
+    {
+      "name": "Echo fixture server",
+      "type": "dart",
+      "request": "launch",
+      "cwd": "${workspaceFolder}/example",
+      "program": "${workspaceFolder}/example/tool/demo_server.dart",
+      "console": "terminal"
+    }
+  ]
+}
