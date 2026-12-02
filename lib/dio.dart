@@ -1,5 +1,4 @@
-/// Capture for the Dio HTTP client.
+/// Compatibility entry point for the dio module.
 library;
 
-export 'src/infrastructure/http/dio_interceptor.dart'
-    show InspectorDioInterceptor;
+export 'package:echo_inspector_dio/echo_inspector_dio.dart';

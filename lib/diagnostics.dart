@@ -1,8 +1,4 @@
-/// Optional programmatic export and Dart VM Service integrations.
+/// Compatibility entry point for capture exports and VM diagnostics.
 library;
 
-export 'src/infrastructure/debug_extensions.dart'
-    show attachEchoInspectorVmService;
-export 'src/infrastructure/trace_export.dart' show encodeEchoTrace;
-export 'src/infrastructure/text_capture_report.dart'
-    show formatEchoCaptureReport;
+export 'package:echo_inspector_core/diagnostics.dart';

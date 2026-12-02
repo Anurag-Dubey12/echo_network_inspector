@@ -1,0 +1,11 @@
+/// Optional capture serialization and Dart VM Service integrations.
+library;
+
+export 'src/infrastructure/debug_extensions.dart'
+    show attachEchoInspectorVmService;
+export 'src/infrastructure/trace_export.dart' show encodeEchoTrace;
+export 'src/infrastructure/trace_import.dart' show decodeEchoTrace;
+export 'src/infrastructure/trace_limits.dart'
+    show echoCaptureSizeError, maxEchoCaptureBytes;
+export 'src/infrastructure/text_capture_report.dart'
+    show formatEchoCaptureReport;

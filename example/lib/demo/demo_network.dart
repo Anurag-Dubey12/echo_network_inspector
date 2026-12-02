@@ -2,7 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
-import 'package:echo_network_inspector/echo_network_inspector.dart';
+import 'package:echo_inspector_core/echo_inspector_core.dart';
+import 'package:echo_inspector_dio/echo_inspector_dio.dart';
+import 'package:echo_inspector_http/echo_inspector_http.dart';
+import 'package:echo_inspector_websocket/echo_inspector_websocket.dart';
 import 'package:http/http.dart' as http;
 
 import 'alice_comparison.dart';

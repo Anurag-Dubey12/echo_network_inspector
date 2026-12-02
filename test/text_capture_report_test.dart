@@ -2,6 +2,26 @@ import 'package:echo_network_inspector/echo_network_inspector.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('cURL omits incomplete JSON after export and import', () {
+    final inspector = EchoNetworkInspector(maxPayloadBytes: 128);
+    addTearDown(inspector.dispose);
+    inspector.record(
+      session: inspector.newSession(),
+      source: NetworkSource.http,
+      phase: NetworkPhase.request,
+      label: 'POST',
+      uri: Uri.https('example.test', '/orders'),
+      headers: {'content-type': 'application/json'},
+      payload: {'note': 'x' * 400},
+    );
+    final events = decodeEchoTrace(encodeEchoTrace(inspector.events));
+    expect(events.single.payload, contains('[Truncated]'));
+    expect(events.single.payloadIncomplete, isTrue);
+    final report = formatEchoCaptureReport(events);
+    expect(report, isNot(contains('--data-binary')));
+    expect(report, contains('Body omitted from cURL'));
+  });
+
   test('report groups an exchange and formats sanitized data and cURL', () {
     final inspector = EchoNetworkInspector();
     addTearDown(inspector.dispose);

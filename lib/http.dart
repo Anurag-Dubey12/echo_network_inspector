@@ -1,4 +1,4 @@
-/// Capture for clients implementing the package:http contract.
+/// Compatibility entry point for the http module.
 library;
 
-export 'src/infrastructure/http/http_client.dart' show InspectorHttpClient;
+export 'package:echo_inspector_http/echo_inspector_http.dart';

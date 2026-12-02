@@ -1,0 +1,15 @@
+name: echo_inspector_webview
+description: Optional JavaScript capture bridge for embedded WebViews.
+version: 0.0.1
+publish_to: none
+
+environment:
+  sdk: ^3.12.0
+  flutter: '>=3.44.0'
+
+dependencies:
+  echo_inspector_core:
+    path: ../echo_inspector_core
+
+dev_dependencies:
+  flutter_lints: ^6.0.0

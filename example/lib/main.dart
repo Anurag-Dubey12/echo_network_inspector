@@ -1,7 +1,8 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
-import 'package:echo_network_inspector/echo_network_inspector.dart';
+import 'package:echo_inspector_core/echo_inspector_core.dart';
+import 'package:echo_inspector_ui/echo_inspector_ui.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 

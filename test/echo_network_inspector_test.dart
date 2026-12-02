@@ -5,11 +5,68 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:echo_network_inspector/echo_network_inspector.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show MethodChannel, SystemChannels;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
+  testWidgets('open Details and copied JSON follow a finishing request', (
+    tester,
+  ) async {
+    final inspector = EchoNetworkInspector();
+    addTearDown(inspector.dispose);
+    String? clipboard;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        clipboard = (call.arguments as Map)['text'] as String;
+      }
+      return null;
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+    });
+    final session = inspector.newSession();
+    final url = Uri.https('example.test', '/orders');
+    inspector.record(
+      session: session,
+      source: NetworkSource.http,
+      phase: NetworkPhase.request,
+      label: 'GET',
+      uri: url,
+    );
+    await tester.pumpWidget(
+      MaterialApp(home: EchoNetworkInspectorView(inspector: inspector)),
+    );
+    await tester.tap(find.text('GET  /orders'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Response'));
+    await tester.pumpAndSettle();
+    expect(find.text('No body preview'), findsOneWidget);
+
+    inspector.record(
+      session: session,
+      source: NetworkSource.http,
+      phase: NetworkPhase.response,
+      label: 'GET',
+      uri: url,
+      statusCode: 500,
+      payload: {'item': 'ready'},
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('"item": "ready"'), findsOneWidget);
+    expect(find.text('Error'), findsOneWidget);
+    await tester.tap(find.byTooltip('Copy captured JSON'));
+    await tester.pumpAndSettle();
+    final events = decodeEchoTrace(clipboard!);
+    expect(events.map((event) => event.phase), [
+      NetworkPhase.request,
+      NetworkPhase.response,
+    ]);
+    expect(events.last.statusCode, 500);
+  });
+
   test('bounds history and redacts headers, URL, and nested JSON', () {
     final inspector = EchoNetworkInspector(maxEvents: 1);
     addTearDown(inspector.dispose);
@@ -111,7 +168,7 @@ void main() {
   test(
     'WebSocket records both directions and preserves a live connection',
     () async {
-      final inspector = EchoNetworkInspector();
+      final inspector = EchoNetworkInspector(maxEvents: 5);
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       addTearDown(inspector.dispose);
       addTearDown(() => server.close(force: true));
@@ -122,26 +179,46 @@ void main() {
           socket.close(1000);
         });
       });
-      final channel = InspectorWebSocketChannel.connect(
-        inspector,
-        Uri.parse('ws://127.0.0.1:${server.port}'),
+      final trace = inspector.createTrace('Checkout socket');
+      final channel = inspector.runInTrace(
+        trace,
+        () => InspectorWebSocketChannel.connect(
+          inspector,
+          Uri.parse('ws://127.0.0.1:${server.port}'),
+        ),
       );
       const message = '{"token":"socket-secret","type":"ping"}';
       final received = channel.stream.toList();
       await channel.ready;
+      final opened = inspector.events;
+      expect(opened.map((event) => event.phase), [
+        NetworkPhase.connecting,
+        NetworkPhase.opened,
+      ]);
+      final socketSession = opened.first.session;
+      for (var i = 0; i < inspector.maxEvents; i++) {
+        final refresh = inspector.createTrace('Background refresh');
+        inspector.record(
+          session: inspector.newSession(trace: refresh),
+          source: NetworkSource.http,
+          phase: NetworkPhase.response,
+          label: 'GET',
+        );
+      }
       channel.sink.add(message);
       expect(await received, [message]);
       expect(channel.closeCode, 1000);
-      final events = inspector.events;
-      expect(events.map((event) => event.session).toSet(), hasLength(1));
+      final events = inspector.events
+          .where((event) => event.source == NetworkSource.webSocket)
+          .toList();
+      expect(events.map((event) => event.session), everyElement(socketSession));
+      expect(events.map((event) => event.trace), everyElement(same(trace)));
       expect(events.map((event) => event.phase), [
-        NetworkPhase.connecting,
-        NetworkPhase.opened,
         NetworkPhase.sent,
         NetworkPhase.received,
         NetworkPhase.closed,
       ]);
-      expect(events[3].payload, isNot(contains('socket-secret')));
+      expect(events[1].payload, isNot(contains('socket-secret')));
     },
   );
 
@@ -264,6 +341,148 @@ void main() {
     );
     expect(formatted, contains('[REDACTED]'));
     expect(formatted, isNot(contains('private-')));
+    expect(
+      encodeEchoTrace(decodeEchoTrace(formatted), pretty: true),
+      formatted,
+    );
+  });
+
+  test('snapshot export and import apply the same event and UTF-8 budgets', () {
+    final time = DateTime.utc(2026, 12, 2);
+    NetworkEvent event(int id, {String? payload}) => NetworkEvent(
+      id: id,
+      session: id,
+      time: time,
+      source: NetworkSource.http,
+      protocol: NetworkProtocol.http,
+      phase: NetworkPhase.response,
+      label: 'GET',
+      payload: payload,
+    );
+    final events = List.generate(20000, event);
+    final snapshot = encodeEchoTrace(events);
+    expect(decodeEchoTrace(snapshot), hasLength(20000));
+    expect(
+      () => encodeEchoTrace([...events, event(20000)]),
+      throwsFormatException,
+    );
+
+    // This fits under the character limit but exceeds the UTF-8 byte limit.
+    final body = 'é' * (maxEchoCaptureBytes ~/ 2);
+    expect(
+      () => encodeEchoTrace([event(1, payload: body)]),
+      throwsFormatException,
+    );
+  });
+
+  test('capture import supports older files and rejects invalid histories', () {
+    final request = <String, Object?>{
+      'id': 1,
+      'session': 1,
+      'time': '2026-12-02T12:00:00.123Z',
+      'source': 'http',
+      'protocol': 'graphQl',
+      'phase': 'request',
+      'label': 'POST',
+      'trace': {'id': 2, 'label': 'Checkout'},
+    };
+    final response = {
+      ...request,
+      'id': 2,
+      'phase': 'response',
+      'statusCode': 200,
+      'elapsedUs': 1234,
+      'client': 'Dio',
+      'bodyBytes': 23,
+    };
+    String capture(List<Object?> events, {int version = 1}) =>
+        jsonEncode({'version': version, 'events': events});
+
+    final restored = decodeEchoTrace(capture([request, response]));
+    expect(restored.first.client, isNull);
+    expect(restored.first.trace?.label, 'Checkout');
+    expect(restored.last.elapsed, const Duration(microseconds: 1234));
+    expect(restored.last.bodyBytes, 23);
+    expect(restored.last.client, 'Dio');
+    expect(
+      () => decodeEchoTrace(capture([request], version: 2)),
+      throwsFormatException,
+    );
+    expect(
+      () => decodeEchoTrace(capture([request, request])),
+      throwsFormatException,
+    );
+    expect(
+      () => decodeEchoTrace(
+        capture([
+          {
+            ...request,
+            'headers': {'invalid': 12},
+          },
+        ]),
+      ),
+      throwsFormatException,
+    );
+    expect(() => decodeEchoTrace('{'), throwsFormatException);
+  });
+
+  testWidgets('opens a saved capture separately from live traffic', (
+    tester,
+  ) async {
+    final live = EchoNetworkInspector();
+    addTearDown(live.dispose);
+    live.record(
+      session: 1,
+      source: NetworkSource.http,
+      phase: NetworkPhase.response,
+      label: 'GET',
+      uri: Uri.parse('https://example.com/live'),
+      statusCode: 200,
+    );
+    final saved = EchoNetworkInspector();
+    addTearDown(saved.dispose);
+    saved.record(
+      session: 1,
+      source: NetworkSource.http,
+      phase: NetworkPhase.response,
+      label: 'POST',
+      uri: Uri.parse('https://example.com/saved'),
+      statusCode: 404,
+    );
+    final temp = Directory.systemTemp.createTempSync('echo-capture-test');
+    final file = File.fromUri(temp.uri.resolve('saved.json'))
+      ..writeAsStringSync(encodeEchoTrace(saved.events));
+    addTearDown(() {
+      file.deleteSync();
+      temp.deleteSync();
+    });
+    const channel = MethodChannel('plugins.flutter.io/file_selector');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (_) async => [file.path]);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    await tester.pumpWidget(
+      MaterialApp(home: EchoNetworkInspectorView(inspector: live)),
+    );
+    await tester.runAsync(() async {
+      await tester.tap(find.byTooltip('Open capture'));
+      for (var i = 0; i < 100; i++) {
+        await tester.pump();
+        if (find.text('Imported capture').evaluate().isNotEmpty) return;
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('saved.json'), findsOneWidget);
+    expect(find.text('POST  /saved'), findsOneWidget);
+    expect(find.byTooltip('Delete all calls'), findsNothing);
+    await tester.enterText(find.byType(EditableText), 'status:4xx');
+    await tester.pumpAndSettle();
+    expect(find.text('POST  /saved'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('GET  /live'), findsOneWidget);
+    expect(live.events, hasLength(1));
   });
 
   testWidgets(
@@ -296,6 +515,7 @@ void main() {
   ) async {
     final inspector = EchoNetworkInspector(capturePlainText: true);
     addTearDown(inspector.dispose);
+    final orderMessage = List.filled(10, 'Sample order details').join(' ');
     inspector.record(
       session: 1,
       source: NetworkSource.http,
@@ -309,6 +529,13 @@ void main() {
       phase: NetworkPhase.received,
       label: 'WebSocket',
       payload: '{"event":"order.updated"}',
+    );
+    inspector.record(
+      session: 2,
+      source: NetworkSource.webSocket,
+      phase: NetworkPhase.sent,
+      label: 'WebSocket',
+      payload: '{"event":"order.requested","message":"$orderMessage"}',
     );
     inspector.record(
       session: 1,
@@ -379,6 +606,30 @@ void main() {
     await tester.tap(find.text('Tree'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Root'), findsOneWidget);
+    await tester.tap(find.text('Overview'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Compare event'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('WebSocket · Sent'));
+    await tester.pumpAndSettle();
+    expect(find.text('Compare traffic'), findsOneWidget);
+    expect(find.text('Captured value'), findsOneWidget);
+    expect(find.textContaining('order.requested'), findsOneWidget);
+    expect(find.text('Show less'), findsNothing);
+    final showFullValues = find.text('Show full values');
+    await tester.ensureVisible(showFullValues);
+    await tester.tap(showFullValues);
+    await tester.pumpAndSettle();
+    expect(find.text('Show less'), findsOneWidget);
+    expect(
+      tester
+          .widgetList<SelectableText>(find.byType(SelectableText))
+          .any((widget) => widget.data?.contains(orderMessage) ?? false),
+      isTrue,
+    );
+    await tester.tap(find.byTooltip('Swap entries'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('order.updated'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
     await tester.tap(find.text('Waterfall'));

@@ -1,0 +1,148 @@
+import 'package:flutter/material.dart';
+
+import 'package:echo_inspector_core/echo_inspector_core.dart';
+import '../inspector_theme.dart';
+import '../models/activity_query.dart';
+import '../models/inspection_entry.dart';
+
+Color entryAccent(BuildContext context, InspectionEntry entry) {
+  final colors = Theme.of(context).colorScheme;
+  if (entry.failed) return inspectorFailure;
+  if (entry.pending) return colors.tertiary;
+  if (entry.cancelled) return colors.onSurfaceVariant;
+  if (entry.partial) return colors.tertiary;
+  if (entry.graphQlOutcomeUnavailable) return colors.onSurfaceVariant;
+  final statusGroup = (entry.event.statusCode ?? 0) ~/ 100;
+  if (statusGroup == 2) return inspectorSuccess;
+  if (statusGroup == 3) return colors.secondary;
+  return colors.primary;
+}
+
+String sourceLabel(NetworkSource source) => switch (source) {
+  NetworkSource.http => 'HTTP',
+  NetworkSource.webSocket => 'WebSocket',
+  NetworkSource.webView => 'WebView',
+  NetworkSource.protocol => 'Other protocols',
+};
+
+/// A compact activity row with the endpoint and outcome visible together.
+class EntryTile extends StatelessWidget {
+  const EntryTile({super.key, required this.entry, required this.onTap});
+
+  final InspectionEntry entry;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final accent = entryAccent(context, entry);
+    final event = entry.event;
+    final sent = capturedBodySize(entry.sent);
+    final received = capturedBodySize(entry.result);
+    final secondary = theme.textTheme.bodySmall?.copyWith(
+      color: colors.onSurfaceVariant,
+    );
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    entry.isHttp && entry.path.isNotEmpty
+                        ? '${event.label}  ${entry.path}'
+                        : '${event.label} · ${phaseLabel(event.phase)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: entry.isHttp ? accent : null,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  if (entry.origin.isNotEmpty)
+                    Row(
+                      children: [
+                        if (entry.usesTls case final secure?) ...[
+                          Icon(
+                            secure ? Icons.lock_outline : Icons.lock_open,
+                            size: 13,
+                            color: colors.onSurfaceVariant,
+                            semanticLabel: secure
+                                ? 'Secure transport'
+                                : 'Unencrypted transport',
+                          ),
+                          const SizedBox(width: 5),
+                        ],
+                        Expanded(
+                          child: Text(
+                            entry.origin,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: secondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  if (event.phase == NetworkPhase.console &&
+                      (event.payload ?? event.details) != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        (event.payload ?? event.details)!,
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        style: secondary?.copyWith(fontFamily: 'monospace'),
+                      ),
+                    ),
+                  const SizedBox(height: 4),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 3,
+                    children: [
+                      Text(eventTime(entry.start), style: secondary),
+                      if (event.protocol != NetworkProtocol.http ||
+                          event.source == NetworkSource.webView)
+                        Text(
+                          event.source == NetworkSource.webView &&
+                                  event.protocol == NetworkProtocol.http
+                              ? 'WebView'
+                              : event.protocol.displayName,
+                          style: secondary,
+                        ),
+                      if (entry.duration case final duration?)
+                        Text(durationLabel(duration), style: secondary),
+                      if (sent != null || received != null)
+                        Text(
+                          [
+                            if (sent != null) '↑ $sent',
+                            if (received != null) '↓ $received',
+                          ].join('   '),
+                          style: secondary,
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            if (entry.isHttp || entry.failed) ...[
+              const SizedBox(width: 12),
+              Text(
+                statusLabel(entry),
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: accent,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}

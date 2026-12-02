@@ -1,0 +1,173 @@
+import 'dart:convert';
+
+import 'package:echo_inspector_core/echo_inspector_core.dart';
+import 'package:echo_inspector_core/adapter_support.dart';
+import 'webview_script.dart';
+
+/// Receives messages from the inspector user script in a trusted WebView.
+class InspectorWebViewBridge {
+  InspectorWebViewBridge(
+    this.inspector, {
+    required Set<String> allowedOrigins,
+    this.trace,
+  }) : _allowedOrigins = Set.unmodifiable(allowedOrigins);
+
+  static const channelName = 'EchoNetworkInspector';
+  static const _activeSessionLimit = 512;
+
+  final EchoNetworkInspector inspector;
+
+  /// The action associated with this WebView or navigation, when provided.
+  final NetworkTrace? trace;
+  final Set<String> _allowedOrigins;
+  final _sessions =
+      <
+        String,
+        ({int id, NetworkTrace? trace, NetworkProtocol? requestProtocol})
+      >{};
+
+  /// Install at document start when the WebView plugin supports it.
+  String get initializationScript {
+    if (!inspector.isCapturing || _allowedOrigins.isEmpty) return '';
+    return webViewCaptureScript
+        .replaceFirst('__PAYLOADS__', '${inspector.capturePayloads}')
+        .replaceFirst(
+          '__LIMIT__',
+          '${inspector.maxPayloadBytes.clamp(1, 32768)}',
+        )
+        .replaceFirst('__ORIGINS__', jsonEncode(_allowedOrigins.toList()));
+  }
+
+  /// Pass this to the WebView's JavaScript message callback.
+  void handleMessage(String message) {
+    if (!inspector.isCapturing || message.length > 208000) return;
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(message);
+    } on FormatException {
+      return;
+    }
+    if (decoded is! Map<String, dynamic>) return;
+    final page = Uri.tryParse(_string(decoded, 'page') ?? '');
+    if (page == null ||
+        !{'http', 'https'}.contains(page.scheme) ||
+        page.host.isEmpty ||
+        !_allowedOrigins.contains(page.origin)) {
+      return;
+    }
+
+    final key = _string(decoded, 'id');
+    final kind = _string(decoded, 'kind');
+    final label = _string(decoded, 'label');
+    final phaseName = _string(decoded, 'phase');
+    if (key == null || key.length > 100 || label == null) return;
+    final phase = switch ((kind, phaseName)) {
+      ('http', 'request') => NetworkPhase.request,
+      ('http', 'response') => NetworkPhase.response,
+      ('http', 'cancelled') => NetworkPhase.cancelled,
+      ('http', 'error') || ('socket', 'error') => NetworkPhase.error,
+      ('socket', 'connecting') => NetworkPhase.connecting,
+      ('socket', 'opened') => NetworkPhase.opened,
+      ('socket', 'sent') => NetworkPhase.sent,
+      ('socket', 'received') => NetworkPhase.received,
+      ('socket', 'closed') => NetworkPhase.closed,
+      ('console', 'console') => NetworkPhase.console,
+      _ => null,
+    };
+    if (phase == null) return;
+
+    final rawUrl = _string(decoded, 'url');
+    final status = decoded['status'];
+    final milliseconds = decoded['ms'];
+    final closeCode = decoded['code'];
+    final headers = decoded['headers'];
+    final bodyBytes = decoded['bodyBytes'];
+    final uri = rawUrl == null
+        ? page
+        : page.resolveUri(Uri.tryParse(rawUrl) ?? page);
+    final contentType = _string(decoded, 'contentType');
+    final payload = decoded['payload'];
+    final requestProtocol = kind == 'http' && phase == NetworkPhase.request
+        ? httpRequestProtocol(
+            uri,
+            payload,
+            contentType,
+            inspector.maxPayloadBytes,
+          )
+        : null;
+    ({int id, NetworkTrace? trace, NetworkProtocol? requestProtocol})
+    startSession() {
+      final session = inspector.beginCaptureSession(trace: trace);
+      return (
+        id: session.id,
+        trace: session.trace,
+        requestProtocol: requestProtocol,
+      );
+    }
+
+    final terminal =
+        phase == NetworkPhase.response ||
+        phase == NetworkPhase.closed ||
+        phase == NetworkPhase.cancelled ||
+        (kind == 'http' && phase == NetworkPhase.error);
+    // One-off events and unmatched terminal frames never consume a slot.
+    final session = phase == NetworkPhase.console
+        ? startSession()
+        : terminal
+        ? _sessions.remove(key) ?? startSession()
+        : _sessions.putIfAbsent(key, startSession);
+    if (_sessions.length > _activeSessionLimit) {
+      _sessions.remove(_sessions.keys.first);
+    }
+
+    // A generic JSON response can still belong to a GraphQL request. Inspect
+    // GET URLs again when capture began after the request or its session expired.
+    final httpProtocol =
+        requestProtocol ??
+        session.requestProtocol ??
+        (kind == 'http'
+            ? httpRequestProtocol(uri, null, null, inspector.maxPayloadBytes)
+            : null);
+    final protocol = switch (kind) {
+      'http' =>
+        httpResponseProtocol(contentType) ??
+            httpProtocol ??
+            NetworkProtocol.http,
+      'socket' => NetworkProtocol.webSocket,
+      _ => NetworkProtocol.webView,
+    };
+    inspector.record(
+      session: session.id,
+      source: NetworkSource.webView,
+      trace: session.trace,
+      protocol: protocol,
+      phase: phase,
+      label: label,
+      client: kind == 'http' ? _string(decoded, 'client') : null,
+      bodyBytes: bodyBytes is int && bodyBytes >= 0 ? bodyBytes : null,
+      headers: headers is Map<String, dynamic> ? headers : const {},
+      contentType: contentType,
+      uri: httpCaptureUri(
+        uri,
+        httpProtocol == NetworkProtocol.graphQl ? httpProtocol : protocol,
+      ),
+      statusCode: status is int && status >= 100 && status <= 599
+          ? status
+          : null,
+      elapsed: milliseconds is num && milliseconds >= 0 && milliseconds < 1e9
+          ? Duration(microseconds: (milliseconds * 1000).round())
+          : null,
+      details: phase == NetworkPhase.closed && closeCode is int
+          ? 'Code $closeCode'
+          : null,
+      payload: phase == NetworkPhase.request
+          ? httpRequestPreview(payload, protocol, inspector.maxPayloadBytes)
+          : payload,
+    );
+  }
+
+  String? _string(Map<String, dynamic> event, String key) {
+    final value = event[key];
+    return value is String ? value : null;
+  }
+}

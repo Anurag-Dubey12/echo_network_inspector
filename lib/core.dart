@@ -1,10 +1,4 @@
-/// Capture API shared by all inspector adapters.
+/// Compatibility entry point for the core module.
 library;
 
-export 'src/application/inspector.dart'
-    show EchoNetworkInspector, NetworkRecorder;
-export 'src/domain/enums/network_phase.dart' show NetworkPhase;
-export 'src/domain/enums/network_protocol.dart' show NetworkProtocol;
-export 'src/domain/enums/network_source.dart' show NetworkSource;
-export 'src/domain/network_event.dart' show NetworkEvent;
-export 'src/domain/network_trace.dart' show NetworkTrace;
+export 'package:echo_inspector_core/echo_inspector_core.dart';

@@ -1,6 +1,4 @@
-/// The in-app Flutter timeline.
+/// Compatibility entry point for the ui module.
 library;
 
-export 'src/presentation/inspector_overlay.dart' show EchoInspectorOverlay;
-export 'src/presentation/inspector_view.dart'
-    show EchoNetworkInspectorView, showEchoNetworkInspector;
+export 'package:echo_inspector_ui/echo_inspector_ui.dart';

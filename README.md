@@ -8,7 +8,7 @@ Inspect an entire Flutter app action from the first HTTP request to the final We
 | --- | --- | --- | --- | --- |
 | ![Grouped network activity](doc/screenshots/activity.png) | ![Dark request details with a JSON tree](doc/screenshots/request-details.png) | ![Request timing waterfall](doc/screenshots/waterfall.png) | ![Dark capture statistics](doc/screenshots/statistics.png) | ![HTTP call comparison](doc/screenshots/comparison.png) |
 
-The screenshots use sample data. ECHO Inspector follows the device's light or dark appearance.
+The screenshots use sample data. ECHO Inspector uses a dark theme.
 
 ## What you can do
 
@@ -16,27 +16,43 @@ The screenshots use sample data. ECHO Inspector follows the device's light or da
 - Search with terms such as `status:4xx method:POST`, `protocol:sse`, `phase:console`, or `trace:"Sample order"`. Use a source query such as `source:webview` to narrow the view.
 - Open a request to inspect captured headers and query parameters. The body preview appears below the headers. JSON previews offer **Formatted** and **Tree** tabs.
 - Use **Waterfall** to see overlap and **Statistics** to see request counts, errors, response times, and method and status distributions. These views use the filtered, retained capture history.
-- Select **Compare call** in an HTTP detail view, then select a second completed call to compare captured fields. Use the share menu to export the redacted capture or a single session as a text report or formatted JSON. The text report includes request and response sections, with a sanitized cURL example when a request is available.
+- Choose **Compare call** for HTTP or **Compare event** for socket messages and other traffic. Pick a second entry to see changed fields by section, and use **Swap entries** to reverse the comparison. Use the share menu to export the redacted capture or a single session as a text report or formatted JSON. The text report includes request and response sections, with a sanitized cURL example when a request is available.
 
 ## Quick start
 
-### Add the package
+### Install only the modules you use
 
-For local development, point your Flutter application's `pubspec.yaml` at the checkout. Adjust the path to match your workspace.
+| Package | Provides |
+| --- | --- |
+| `echo_inspector_core` | Shared capture, redaction, recorders, and exports |
+| `echo_inspector_ui` | Optional Flutter screens, overlay, and sharing |
+| `echo_inspector_dio` | `InspectorDioInterceptor` |
+| `echo_inspector_http` | `InspectorHttpClient` |
+| `echo_inspector_websocket` | `InspectorWebSocketChannel` |
+| `echo_inspector_webview` | `InspectorWebViewBridge` for your chosen WebView plugin |
+
+For example, to capture Dio traffic and display it in the Flutter inspector:
 
 ```yaml
 dependencies:
-  echo_network_inspector:
-    path: ../echo_network_inspector
+  dio: ^5.9.0
+  echo_inspector_core:
+    path: ../echo_network_inspector/packages/echo_inspector_core
+  echo_inspector_dio:
+    path: ../echo_network_inspector/packages/echo_inspector_dio
+  echo_inspector_ui:
+    path: ../echo_network_inspector/packages/echo_inspector_ui
 ```
 
-Run `flutter pub get`. Declare the HTTP or WebSocket client your app uses directly in its own dependencies.
+Adjust the paths for your checkout and run `flutter pub get`. The modules are local packages. The `echo_network_inspector` package at the root remains the all-in-one option and exports the same convenience libraries.
 
 ### Attach a client and open the inspector
 
 ```dart
 import 'package:dio/dio.dart';
-import 'package:echo_network_inspector/echo_network_inspector.dart';
+import 'package:echo_inspector_core/echo_inspector_core.dart';
+import 'package:echo_inspector_dio/echo_inspector_dio.dart';
+import 'package:echo_inspector_ui/echo_inspector_ui.dart';
 import 'package:flutter/widgets.dart';
 
 final inspector = EchoNetworkInspector();
@@ -71,7 +87,9 @@ MaterialApp(
 ### Add package:http and WebSocket capture
 
 ```dart
-import 'package:echo_network_inspector/echo_network_inspector.dart';
+import 'package:echo_inspector_core/echo_inspector_core.dart';
+import 'package:echo_inspector_http/echo_inspector_http.dart';
+import 'package:echo_inspector_websocket/echo_inspector_websocket.dart';
 import 'package:http/http.dart' as http;
 
 final inspector = EchoNetworkInspector();
@@ -89,7 +107,8 @@ Use the wrapped client and channel through their normal APIs. Dio, `package:http
 With `webview_flutter`, register the bridge channel and navigation policy before loading your page. The example below injects after the page finishes loading.
 
 ```dart
-import 'package:echo_network_inspector/echo_network_inspector.dart';
+import 'package:echo_inspector_core/echo_inspector_core.dart';
+import 'package:echo_inspector_webview/echo_inspector_webview.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 Future<WebViewController> createInspectedWebView(
@@ -173,18 +192,52 @@ final updates = inspector.recorder(
 updates.record(NetworkPhase.received, payload: {'orderId': 42});
 ```
 
-Open an event and choose **Show trace** to see its related sessions. For connections shared across actions, pass the relevant trace to a recorder for each application operation.
+Search for `trace:"Checkout"` to see related sessions. For connections shared across actions, pass the relevant trace to a recorder for each application operation.
 
 Use `encodeEchoTrace(inspector.events)` to export a versioned JSON snapshot of the stored events. Call `attachEchoInspectorVmService(inspector)` to enable native debug VM Service commands for reading and clearing the timeline. Pass `null` when detaching the inspector.
 
+## Open a saved capture
+
+In **ECHO Inspector**, choose **Share capture**, then **Share JSON file**.
+On the receiving device, tap **Open capture** and select the file. The capture
+opens offline in its own read-only view with search, waterfall, statistics,
+details, and entry comparison. Back returns to the live inspector.
+
+ECHO version 1 JSON import and export support up to 32 MiB and 20,000 events.
+If the full capture is over either limit, open an individual entry and share
+its session instead, or export a text report.
+Previously saved captures still open. New exports also retain the client name
+and observed body size when the adapter provides them. Imports display the
+values stored in the file, including the redaction applied by the original
+recorder. Use the `diagnostics.dart` entry point for `decodeEchoTrace` in Dart
+tools or tests.
+
+On macOS, enable the `com.apple.security.files.user-selected.read-only`
+entitlement in the host app to open files. See the [file selector setup](https://pub.dev/packages/file_selector#setup).
+
+### Where to make changes
+
+| Location | Responsibility |
+| --- | --- |
+| `packages/echo_inspector_core/lib/src/domain` | Events, traces, and protocol enums |
+| `packages/echo_inspector_core/lib/src/application` | Live recording, retention, and redaction policy |
+| `packages/echo_inspector_core/lib/src/infrastructure` | Versioned JSON import and export |
+| `packages/echo_inspector_ui/lib/src/infrastructure` | Platform file picker and share sheet |
+| `packages/echo_inspector_ui/lib/src/presentation` | Flutter navigation, screens, widgets, and view models for search and comparison |
+
+The file picker passes JSON to the core decoder. The presentation layer receives
+the resulting events and uses the same view models for live and imported traffic.
+The root `lib` contains compatibility entry points. Start in the UI package to
+change the inspector screens.
+
 ## Code layout
 
-- `lib/src/domain/` contains the event and trace models. Each domain enum lives in its own file under `lib/src/domain/enums/`.
-- `lib/src/application/` owns capture policy, bounded history, trace context, and the recorder API.
-- `lib/src/infrastructure/` contains HTTP, WebSocket, WebView, export, and VM Service adapters.
-- `lib/src/presentation/` contains the Flutter inspector UI.
+- `packages/echo_inspector_core` owns capture, redaction, diagnostics, and shared protocol helpers.
+- `packages/echo_inspector_ui` owns the inspector, comparison, overlay, and sharing.
+- Each client module depends on the core and owns its adapter. The WebView bridge works with your choice of WebView plugin.
+- Root `lib/` exposes the compatibility imports. The example uses the modules directly.
 
-Import `echo_network_inspector.dart` for the complete API, or use the focused entry points `core.dart`, `dio.dart`, `http.dart`, `websocket.dart`, `webview.dart`, `inspector_ui.dart`, and `diagnostics.dart`. The entry points are part of the same pub package.
+Import `package:echo_inspector_core/diagnostics.dart` to use the export and Dart VM Service helpers from a modular installation.
 
 ## Run the example
 

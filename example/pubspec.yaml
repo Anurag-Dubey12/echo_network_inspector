@@ -13,8 +13,18 @@ dependencies:
   flutter:
     sdk: flutter
   dio: ^5.9.0
-  echo_network_inspector:
-    path: ..
+  echo_inspector_core:
+    path: ../packages/echo_inspector_core
+  echo_inspector_ui:
+    path: ../packages/echo_inspector_ui
+  echo_inspector_dio:
+    path: ../packages/echo_inspector_dio
+  echo_inspector_http:
+    path: ../packages/echo_inspector_http
+  echo_inspector_websocket:
+    path: ../packages/echo_inspector_websocket
+  echo_inspector_webview:
+    path: ../packages/echo_inspector_webview
   http: ^1.5.0
   webview_flutter: ^4.13.0
 

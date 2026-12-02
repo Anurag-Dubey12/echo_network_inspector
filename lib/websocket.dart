@@ -1,5 +1,4 @@
-/// Capture for web_socket_channel connections.
+/// Compatibility entry point for the websocket module.
 library;
 
-export 'src/infrastructure/websocket/web_socket_channel.dart'
-    show InspectorWebSocketChannel;
+export 'package:echo_inspector_websocket/echo_inspector_websocket.dart';

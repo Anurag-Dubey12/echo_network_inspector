@@ -1,5 +1,4 @@
-/// Capture from trusted JavaScript in an embedded WebView.
+/// Compatibility entry point for the webview module.
 library;
 
-export 'src/infrastructure/webview/webview_bridge.dart'
-    show InspectorWebViewBridge;
+export 'package:echo_inspector_webview/echo_inspector_webview.dart';
