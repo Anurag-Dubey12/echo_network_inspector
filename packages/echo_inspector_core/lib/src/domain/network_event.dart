@@ -22,6 +22,8 @@ final class NetworkEvent {
     this.statusCode,
     this.graphQlOutcome,
     this.elapsed,
+    this.headersElapsed,
+    this.streamElapsed,
     this.client,
     this.bodyBytes,
     Map<String, String> headers = const {},
@@ -44,6 +46,12 @@ final class NetworkEvent {
   /// The operation result, when a GraphQL response envelope was available.
   final GraphQlOutcome? graphQlOutcome;
   final Duration? elapsed;
+
+  /// Time from request start to response headers, when measured separately.
+  final Duration? headersElapsed;
+
+  /// Time from response headers to an observed stream termination.
+  final Duration? streamElapsed;
   final String? client;
 
   /// Body length observed by the adapter, when available.

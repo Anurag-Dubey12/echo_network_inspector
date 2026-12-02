@@ -1,11 +1,12 @@
 name: echo_inspector_ui
 description: Flutter inspector screens and share actions for ECHO captures.
-version: 0.0.1
-publish_to: none
+version: 0.1.0
 
 environment:
   sdk: ^3.12.0
   flutter: '>=3.44.0'
+
+resolution: workspace
 
 dependencies:
   flutter:
@@ -13,8 +14,7 @@ dependencies:
   file_selector: ^1.1.0
   package_info_plus: ^10.2.2
   share_plus: ^13.3.0
-  echo_inspector_core:
-    path: ../echo_inspector_core
+  echo_inspector_core: ^0.1.0
 
 dev_dependencies:
   flutter_lints: ^6.0.0

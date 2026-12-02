@@ -70,6 +70,12 @@ String formatEchoCaptureReport(
     if (response?.elapsed case final elapsed?) {
       report.writeln('Duration: ${elapsed.inMilliseconds} ms');
     }
+    if (response?.headersElapsed case final elapsed?) {
+      report.writeln('Time to headers: ${elapsed.inMilliseconds} ms');
+    }
+    if (response?.streamElapsed case final elapsed?) {
+      report.writeln('Stream lifetime: ${elapsed.inMilliseconds} ms');
+    }
     if (request != null) _writeEvent(report, 'Request', request);
     if (response != null) {
       _writeEvent(report, switch (response.phase) {

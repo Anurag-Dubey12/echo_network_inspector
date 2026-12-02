@@ -36,10 +36,10 @@ NetworkProtocol? httpRequestProtocol(
   }
   if (decoded is List &&
       decoded.isNotEmpty &&
-      decoded.length <= 32 &&
       decoded.every((value) {
         return value is Map && _graphQlEnvelope(value);
       })) {
+    // Classification protects the entire batch. Only the preview is capped.
     return NetworkProtocol.graphQl;
   }
   try {

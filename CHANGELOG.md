@@ -1,16 +1,12 @@
-## Unreleased
+## 0.1.0
 
-- Simplify the activity list, move filters to the top bar, follow device appearance, and share formatted JSON through the platform.
-
-- Group HTTP exchanges, add structured details and JSON browsing, and surface waterfalls, statistics, and call comparisons.
-
-- Separate event models, capture policy, transport adapters, and the Flutter UI.
-- Add action traces, transport-independent protocol recorders, JSON trace export, and debug VM Service access.
-- Recognize GraphQL and gRPC-Web HTTP traffic and capture incremental SSE events.
-- Expand the sample with real Flutter and Android WebView traffic against a local server.
+- Split capture, the Flutter viewer, and transport adapters into independently installable packages.
+- Inspect grouped HTTP exchanges, filter traffic, browse formatted or tree JSON, compare entries, and review waterfalls and statistics.
+- Capture Dio, package:http, WebSocket, and instrumented WebView traffic. Recognize GraphQL over HTTP and capture SSE incrementally.
+- Correlate events across integrations with action traces and record protocol events through callbacks.
+- Share redacted reports and JSON captures, open JSON captures offline, and query the timeline through the debug VM Service.
+- Include live and fixture-backed scenarios for HTTP, GraphQL, WebSocket, and WebView capture.
 
 ## 0.0.1
 
-- Add a shared in-app timeline and session filters for HTTP, WebSockets, and embedded WebViews.
-- Add adapters for Dio, `package:http`, WebSocketChannel, and instrumented WebView pages.
-- Add bounded in-memory capture, sensitive-field redaction, and a local example.
+- Previewed the shared timeline, bounded capture, redaction, and local sample.

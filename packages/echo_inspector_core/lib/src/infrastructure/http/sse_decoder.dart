@@ -17,6 +17,7 @@ final class SseDecoder {
   bool _overflow = false;
   bool _skipLf = false;
   bool _firstLine = true;
+  bool _commentLine = false;
   int _size = 0;
 
   void add(List<int> chunk) {
@@ -28,13 +29,31 @@ final class SseDecoder {
       if (byte == 10 || byte == 13) {
         _endLine();
         _skipLf = byte == 13;
-      } else if (_line.length <= limit) {
-        _line.add(byte);
+      } else if (!_commentLine) {
+        // Comments carry no event data. Keep only enough prefix to recognize
+        // a colon, including after a UTF-8 BOM split across chunks.
+        if (byte == 58 &&
+            (_line.isEmpty ||
+                _firstLine &&
+                    _line.length == 3 &&
+                    _line[0] == 239 &&
+                    _line[1] == 187 &&
+                    _line[2] == 191)) {
+          _commentLine = true;
+        } else if (_line.length <= limit || _firstLine && _line.length < 3) {
+          _line.add(byte);
+        }
       }
     }
   }
 
   void _endLine() {
+    if (_commentLine) {
+      _commentLine = false;
+      _firstLine = false;
+      _line.clear();
+      return;
+    }
     if (_line.isEmpty) {
       if (_hasData && !_overflow) onEvent(_name, _data.toString());
       _data.clear();

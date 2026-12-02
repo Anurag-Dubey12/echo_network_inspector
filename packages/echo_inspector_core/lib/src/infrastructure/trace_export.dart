@@ -35,6 +35,10 @@ String encodeEchoTrace(Iterable<NetworkEvent> events, {bool pretty = false}) {
           'graphQlOutcome': ?event.graphQlOutcome?.name,
           if (event.elapsed case final elapsed?)
             'elapsedUs': elapsed.inMicroseconds,
+          if (event.headersElapsed case final elapsed?)
+            'headersElapsedUs': elapsed.inMicroseconds,
+          if (event.streamElapsed case final elapsed?)
+            'streamElapsedUs': elapsed.inMicroseconds,
           'client': ?event.client,
           'bodyBytes': ?event.bodyBytes,
           if (event.headers.isNotEmpty) 'headers': event.headers,

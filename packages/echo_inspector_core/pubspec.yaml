@@ -1,11 +1,12 @@
 name: echo_inspector_core
 description: Capture, redact, and export network events for ECHO Inspector.
-version: 0.0.1
-publish_to: none
+version: 0.1.0
 
 environment:
   sdk: ^3.12.0
   flutter: '>=3.44.0'
+
+resolution: workspace
 
 dependencies:
   flutter:

@@ -20,40 +20,39 @@ The screenshots use sample data. ECHO Inspector uses a dark theme.
 
 ## Quick start
 
-### Install only the modules you use
+Requires Dart 3.12 and Flutter 3.44 or newer. The commands below use hosted
+packages once version 0.1.0 is available. To try a local checkout, see
+[Run the example](#run-the-example).
+
+### 1. Install the modules you use
+
+For a Dio app with the in-app viewer:
+
+```sh
+flutter pub add dio echo_inspector_core echo_inspector_dio echo_inspector_ui
+```
 
 | Package | Provides |
 | --- | --- |
-| `echo_inspector_core` | Shared capture, redaction, recorders, and exports |
-| `echo_inspector_ui` | Optional Flutter screens, overlay, and sharing |
-| `echo_inspector_dio` | `InspectorDioInterceptor` |
-| `echo_inspector_http` | `InspectorHttpClient` |
-| `echo_inspector_websocket` | `InspectorWebSocketChannel` |
-| `echo_inspector_webview` | `InspectorWebViewBridge` for your chosen WebView plugin |
+| [echo_inspector_core](https://pub.dev/packages/echo_inspector_core) | Share one capture buffer, redaction policy, and trace context across your Flutter app. |
+| [echo_inspector_ui](https://pub.dev/packages/echo_inspector_ui) | Browse captured traffic in a dark, in-app Flutter inspector with search, details, comparison, a waterfall, and statistics. |
+| [echo_inspector_dio](https://pub.dev/packages/echo_inspector_dio) | Capture HTTP requests made by an existing Dio client. |
+| [echo_inspector_http](https://pub.dev/packages/echo_inspector_http) | Capture HTTP traffic through a standard `package:http` client. |
+| [echo_inspector_websocket](https://pub.dev/packages/echo_inspector_websocket) | Record WebSocket connection events and messages in both directions. |
+| [echo_inspector_webview](https://pub.dev/packages/echo_inspector_webview) | Capture fetch and XHR metadata, WebSocket activity, and console events from embedded WebView pages you instrument. |
 
-For example, to capture Dio traffic and display it in the Flutter inspector:
+Use `flutter pub add echo_network_inspector` for the all-in-one package.
+It exports the core, viewer, and all four adapters. For capture without
+the viewer, install the core and the adapter your app uses.
 
-```yaml
-dependencies:
-  dio: ^5.9.0
-  echo_inspector_core:
-    path: ../echo_network_inspector/packages/echo_inspector_core
-  echo_inspector_dio:
-    path: ../echo_network_inspector/packages/echo_inspector_dio
-  echo_inspector_ui:
-    path: ../echo_network_inspector/packages/echo_inspector_ui
-```
-
-Adjust the paths for your checkout and run `flutter pub get`. The modules are local packages. The `echo_network_inspector` package at the root remains the all-in-one option and exports the same convenience libraries.
-
-### Attach a client and open the inspector
+### 2. Attach a client and open the inspector
 
 ```dart
 import 'package:dio/dio.dart';
 import 'package:echo_inspector_core/echo_inspector_core.dart';
 import 'package:echo_inspector_dio/echo_inspector_dio.dart';
 import 'package:echo_inspector_ui/echo_inspector_ui.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 
 final inspector = EchoNetworkInspector();
 final dio = Dio()..interceptors.add(InspectorDioInterceptor(inspector));
@@ -64,27 +63,30 @@ Future<void> openNetworkInspector(BuildContext context) =>
 
 Use the same inspector for the clients you want to correlate. Open it from a debug button or menu, or embed `EchoNetworkInspectorView(inspector: inspector)`. Close your clients and dispose of the inspector from their owner.
 
-### Add a floating launcher
+### 3. Add a floating launcher
 
 Mount the overlay in your app builder and share the navigator key with it. The draggable badge stays visible across screens and shows the total number of retained HTTP calls as traffic arrives. This includes GraphQL and WebView HTTP calls. Set `showWhenEmpty: false` to reveal it on the first HTTP call.
 
 ```dart
-final inspector = EchoNetworkInspector();
 final navigatorKey = GlobalKey<NavigatorState>();
 
-MaterialApp(
+Widget buildApp(Widget home) => MaterialApp(
   navigatorKey: navigatorKey,
   builder: (_, child) => EchoInspectorOverlay(
     inspector: inspector,
     navigatorKey: navigatorKey,
     child: child!,
   ),
-  home: const MyHomePage(),
+  home: home,
 );
 ```
 
 
-### Add package:http and WebSocket capture
+## Add package:http and WebSocket capture
+
+```sh
+flutter pub add http echo_inspector_core echo_inspector_http echo_inspector_websocket
+```
 
 ```dart
 import 'package:echo_inspector_core/echo_inspector_core.dart';
@@ -103,6 +105,10 @@ final socket = InspectorWebSocketChannel.connect(
 Use the wrapped client and channel through their normal APIs. Dio, `package:http`, and WebSocket integrations also work on Flutter Web.
 
 ## Embedded WebView setup
+
+```sh
+flutter pub add webview_flutter echo_inspector_core echo_inspector_webview
+```
 
 With `webview_flutter`, register the bridge channel and navigation policy before loading your page. The example below injects after the page finishes loading.
 
@@ -150,9 +156,17 @@ Future<WebViewController> createInspectedWebView(
 
 Use the returned controller with `WebViewWidget`. For earlier capture, use a WebView plugin that can install user scripts at document start. Expose the bridge only to trusted content. The origin in the bridge message comes from the page itself. Fetch and XHR report metadata. Browser service workers and resource loads fall outside the bridge.
 
-## Capture limits
+## Redaction and capture limits
 
 The inspector defaults to debug builds and keeps up to 500 events in memory. Common sensitive header, query, form, and JSON keys are masked before storage. Add app-specific keys with `sensitiveKeys`. Free-text previews are opt-in with `capturePlainText`, and you can turn off all payload previews with `capturePayloads: false`. Structured and binary previews are bounded. Streamed `package:http` bodies are observed as the caller consumes them. Secrets encoded in URL paths or stored under unrecognized keys may still be visible.
+
+```dart
+final inspector = EchoNetworkInspector(
+  maxEvents: 500,
+  sensitiveKeys: {'session_id', 'refreshToken'},
+  capturePlainText: false,
+);
+```
 
 ## Supported integrations
 
@@ -241,4 +255,8 @@ Import `package:echo_inspector_core/diagnostics.dart` to use the export and Dart
 
 ## Run the example
 
+Run `flutter pub get` at the repository root, then run the app from `example/`.
+
 The [sample project](example/README.md) uses public HTTP, GraphQL, and WebSocket APIs by default. Android includes a bundled WebView page, and an optional local fixture provides repeatable traffic and SSE checks.
+
+Maintainers can follow the [release guide](doc/release.md).

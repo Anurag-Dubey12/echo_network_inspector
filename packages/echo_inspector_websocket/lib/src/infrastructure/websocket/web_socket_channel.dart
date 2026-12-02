@@ -5,6 +5,8 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'package:echo_inspector_core/echo_inspector_core.dart';
 
+import 'inspector_web_socket_sink.dart';
+
 /// Observes a WebSocket without consuming its single-subscription stream.
 ///
 /// The wrapper also records messages sent with [WebSocketSink.addStream].
@@ -77,7 +79,7 @@ class InspectorWebSocketChannel extends StreamChannelMixin<dynamic>
         },
       ),
     );
-    sink = _InspectorWebSocketSink(
+    sink = InspectorWebSocketSink(
       channel.sink,
       (message) => record(NetworkPhase.sent, payload: message),
     );
@@ -112,41 +114,4 @@ class InspectorWebSocketChannel extends StreamChannelMixin<dynamic>
 
   @override
   String? get closeReason => _channel.closeReason;
-}
-
-class _InspectorWebSocketSink implements WebSocketSink {
-  _InspectorWebSocketSink(this._sink, this._record);
-
-  final WebSocketSink _sink;
-  final void Function(Object?) _record;
-
-  @override
-  void add(dynamic data) {
-    _sink.add(data);
-    _record(data);
-  }
-
-  @override
-  void addError(Object error, [StackTrace? stackTrace]) =>
-      _sink.addError(error, stackTrace);
-
-  @override
-  Future<void> addStream(Stream<dynamic> stream) async {
-    await _sink.addStream(
-      stream.map((message) {
-        _record(message);
-        return message;
-      }),
-    );
-  }
-
-  @override
-  Future<void> close([int? closeCode, String? closeReason]) async {
-    await _sink.close(closeCode, closeReason);
-  }
-
-  @override
-  Future<void> get done async {
-    await _sink.done;
-  }
 }

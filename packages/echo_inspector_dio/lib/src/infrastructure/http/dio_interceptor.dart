@@ -81,8 +81,9 @@ class InspectorDioInterceptor extends Interceptor {
     final data = options.data;
     final limit = inspector.maxPayloadBytes;
     final protocol = httpRequestProtocol(uri, data, options.contentType, limit);
-    if (data is! FormData)
+    if (data is! FormData) {
       return (protocol, httpRequestPreview(data, protocol, limit));
+    }
 
     final fields = <String, List<String>>{};
     for (final field in data.fields) {
@@ -132,6 +133,10 @@ class InspectorDioInterceptor extends Interceptor {
         response?.headers[Headers.contentTypeHeader]?.firstOrNull;
     final protocol = httpResponseProtocol(contentType) ?? request.protocol;
     final data = response?.data;
+    final sseHeadersElapsed =
+        protocol == NetworkProtocol.serverSentEvents && data is ResponseBody
+        ? request.stopwatch.elapsed
+        : null;
 
     void recordResult(
       NetworkPhase phase, {
@@ -139,6 +144,7 @@ class InspectorDioInterceptor extends Interceptor {
       Uint8List? streamedPayload,
       int? streamedBytes,
     }) {
+      final elapsed = request.stopwatch.elapsed;
       inspector.record(
         session: request.session,
         trace: request.trace,
@@ -153,7 +159,12 @@ class InspectorDioInterceptor extends Interceptor {
                 : null),
         uri: request.uri,
         statusCode: response?.statusCode,
-        elapsed: request.stopwatch.elapsed,
+        elapsed: elapsed,
+        headersElapsed: sseHeadersElapsed,
+        streamElapsed:
+            sseHeadersElapsed != null && phase != NetworkPhase.response
+            ? elapsed - sseHeadersElapsed
+            : null,
         headers: response?.headers.map ?? const {},
         details: details,
         protocol: protocol,

@@ -57,6 +57,8 @@ NetworkEvent _decodeEvent(Object? value) {
   final trace = _optional<Map<String, Object?>>(value, 'trace');
   final headers = _optional<Map<String, Object?>>(value, 'headers');
   final elapsedUs = _optional<int>(value, 'elapsedUs');
+  final headersElapsedUs = _optional<int>(value, 'headersElapsedUs');
+  final streamElapsedUs = _optional<int>(value, 'streamElapsedUs');
   final bodyBytes = _optional<int>(value, 'bodyBytes');
   final protocol = _readEnum(NetworkProtocol.values, value, 'protocol');
   final phase = _readEnum(NetworkPhase.values, value, 'phase');
@@ -67,7 +69,11 @@ NetworkEvent _decodeEvent(Object? value) {
             (phase == NetworkPhase.response || phase == NetworkPhase.error)
       ? classifyGraphQlResponse(payload, 32768)
       : null;
-  if ((bodyBytes ?? 0) < 0) throw const FormatException();
+  if ((bodyBytes ?? 0) < 0 ||
+      (headersElapsedUs ?? 0) < 0 ||
+      (streamElapsedUs ?? 0) < 0) {
+    throw const FormatException();
+  }
 
   return NetworkEvent(
     id: _required<int>(value, 'id'),
@@ -87,6 +93,12 @@ NetworkEvent _decodeEvent(Object? value) {
     statusCode: _optional<int>(value, 'statusCode'),
     graphQlOutcome: outcome,
     elapsed: elapsedUs == null ? null : Duration(microseconds: elapsedUs),
+    headersElapsed: headersElapsedUs == null
+        ? null
+        : Duration(microseconds: headersElapsedUs),
+    streamElapsed: streamElapsedUs == null
+        ? null
+        : Duration(microseconds: streamElapsedUs),
     client: _optional<String>(value, 'client'),
     bodyBytes: bodyBytes,
     headers: {

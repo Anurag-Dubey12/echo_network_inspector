@@ -62,43 +62,89 @@ const webViewCaptureScript = r'''
       mime === 'application/x-www-form-urlencoded');
   }
 
-  async function reportFetchResponse(response, event) {
+  function fetchFailurePhase(error, getSignal, readingBody = false) {
+    try {
+      const name = error?.name;
+      if (name === 'AbortError') return 'cancelled';
+      if (name === 'TimeoutError') return 'error';
+      const signal = getSignal();
+      // Some engines lose the abort reason when copying a body stream.
+      if (signal?.aborted && signal.reason?.name !== 'TimeoutError' &&
+          (readingBody || Object.is(signal.reason, error))) return 'cancelled';
+    } catch (_) {}
+    return 'error';
+  }
+
+  // Read the inspector's branch only. Neither byte limits nor timeout cancels
+  // the original body or delays the response returned to the application.
+  async function readFetchPreview(reader) {
+    const decoder = new TextDecoder();
+    let body = '';
+    let size = 0;
+    let timedOut = false;
+    const cancel = setTimeout(() => {
+      timedOut = true;
+      reader.cancel().catch(() => {});
+    }, 2000);
+    try {
+      while (true) {
+        let read;
+        try {
+          read = await reader.read();
+        } catch (error) {
+          return timedOut ? {} : {failed: true, error};
+        }
+        const {done, value} = read;
+        if (done || timedOut) break;
+        size += value.byteLength;
+        if (size > limit) {
+          // Do not wait for cleanup on the application's branch.
+          reader.cancel().catch(() => {});
+          return {};
+        }
+        body += decoder.decode(value, {stream: true});
+      }
+      return timedOut ? {} : {bodyBytes: size, payload: body + decoder.decode()};
+    } finally {
+      clearTimeout(cancel);
+      reader.releaseLock();
+    }
+  }
+
+  async function reportFetchRequest(event, request) {
+    try {
+      if (request) {
+        // Clone before native fetch locks the original Request body.
+        const result = await readFetchPreview(request.clone().body.getReader());
+        event.payload = result.payload ?? null;
+        event.bodyBytes = result.bodyBytes;
+      }
+    } catch (_) {
+      // A used or unreadable Request is still reported with its metadata.
+    } finally {
+      emit(event);
+    }
+  }
+
+  async function reportFetchResponse(response, event, started, getSignal, requestCapture) {
     try {
       const length = Number(response.headers.get('content-length'));
       if (capturePayloads && response.body && isReadable(event.contentType) && length <= limit) {
-        const reader = response.clone().body.getReader();
-        const decoder = new TextDecoder();
-        let body = '';
-        let size = 0;
-        let timedOut = false;
-        const cancel = setTimeout(() => {
-          timedOut = true;
-          reader.cancel().catch(() => {});
-        }, 2000);
-        try {
-          while (true) {
-            const {done, value} = await reader.read();
-            if (done) break;
-            size += value.byteLength;
-            if (size > limit) {
-              // Cancel the inspector branch without waiting for the app's branch.
-              reader.cancel().catch(() => {});
-              return;
-            }
-            body += decoder.decode(value, {stream: true});
-          }
-          if (!timedOut) {
-            event.bodyBytes = size;
-            event.payload = body + decoder.decode();
-          }
-        } finally {
-          clearTimeout(cancel);
-          reader.releaseLock();
+        const result = await readFetchPreview(response.clone().body.getReader());
+        if (result.failed) {
+          event.phase = fetchFailurePhase(result.error, getSignal, true);
+          event.headersMs = event.ms;
+          event.ms = performance.now() - started;
+        } else {
+          event.bodyBytes = result.bodyBytes;
+          event.payload = result.payload;
         }
       }
     } catch (_) {
       // Response preview is best-effort and must not affect the original fetch.
     } finally {
+      // The bridge uses request metadata to classify the correlated response.
+      await requestCapture;
       emit(event);
     }
   }
@@ -108,6 +154,7 @@ const webViewCaptureScript = r'''
     window.fetch = function (...args) {
       const [input, init] = args;
       const request = input instanceof Request ? input : null;
+      const getSignal = () => init?.signal ?? request?.signal;
       const event = {
         id: id(), kind: 'http', client: 'WebView fetch',
         url: clipped(request?.url ?? input, 2048),
@@ -116,26 +163,26 @@ const webViewCaptureScript = r'''
       const started = performance.now();
       const headers = captureHeaders(init?.headers ?? request?.headers);
       const body = init?.body;
-      emit({...event, phase: 'request', headers,
-        contentType: headers['content-type'] ??
-          (body instanceof URLSearchParams ? 'application/x-www-form-urlencoded' : null),
-        payload: captureBody(body)});
+      const contentType = headers['content-type'] ??
+        (body instanceof URLSearchParams ? 'application/x-www-form-urlencoded' : null);
+      const declaredLength = Number(headers['content-length'] ?? 0);
+      const requestPreview = capturePayloads && body == null && request?.body &&
+        isReadable(contentType) && declaredLength <= limit ? request : null;
+      const requestCapture = reportFetchRequest(
+        {...event, phase: 'request', headers, contentType, payload: captureBody(body)},
+        requestPreview);
       return Reflect.apply(fetch, this, args).then(
         response => {
           reportFetchResponse(response, {...event, phase: 'response', status: response.status,
             ms: performance.now() - started, headers: captureHeaders(response.headers),
-            contentType: response.headers.get('content-type')});
+            contentType: response.headers.get('content-type')}, started, getSignal, requestCapture);
           return response;
         },
         error => {
           try {
-            const name = error?.name;
-            const signal = name === 'AbortError' || name === 'TimeoutError'
-              ? null : init?.signal ?? request?.signal;
-            const cancelled = name === 'AbortError' ||
-              (signal?.aborted && Object.is(signal.reason, error));
-            emit({...event, phase: cancelled ? 'cancelled' : 'error',
-              ms: performance.now() - started});
+            const result = {...event, phase: fetchFailurePhase(error, getSignal),
+              ms: performance.now() - started};
+            requestCapture.then(() => emit(result));
           } finally {
             throw error;
           }

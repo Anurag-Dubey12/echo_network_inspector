@@ -6,6 +6,8 @@ import 'package:http/http.dart' as http;
 import 'package:echo_inspector_core/echo_inspector_core.dart';
 import 'package:echo_inspector_core/adapter_support.dart';
 
+import 'streamed_response_with_url.dart';
+
 /// Wraps any package:http client without restricting the HTTP method.
 ///
 /// The delegate owns the request and response streams. Closing this wrapper
@@ -23,7 +25,7 @@ class InspectorHttpClient extends http.BaseClient {
     final session = inspector.beginCaptureSession();
     final stopwatch = Stopwatch()..start();
     final body = request is http.Request ? request.bodyBytes : null;
-    final requestContentType = request.headers['content-type'];
+    final requestContentType = _contentType(request.headers);
     final requestProtocol = httpRequestProtocol(
       request.url,
       body,
@@ -50,6 +52,9 @@ class InspectorHttpClient extends http.BaseClient {
       contentType: requestContentType,
     );
 
+    Duration? sseHeadersElapsed;
+    String? responseContentType;
+
     void recordResult(
       http.StreamedResponse? response, {
       Object? payload,
@@ -58,26 +63,34 @@ class InspectorHttpClient extends http.BaseClient {
       NetworkProtocol? protocol,
       int? bodyBytes,
     }) {
+      final resultPhase =
+          phase ??
+          switch (error) {
+            null => NetworkPhase.response,
+            http.RequestAbortedException() => NetworkPhase.cancelled,
+            _ => NetworkPhase.error,
+          };
+      final elapsed = stopwatch.elapsed;
+      final headersElapsed = sseHeadersElapsed;
       inspector.record(
         session: session.id,
         trace: session.trace,
         source: NetworkSource.http,
-        phase:
-            phase ??
-            switch (error) {
-              null => NetworkPhase.response,
-              http.RequestAbortedException() => NetworkPhase.cancelled,
-              _ => NetworkPhase.error,
-            },
+        phase: resultPhase,
         label: request.method,
         client: 'package:http',
         bodyBytes: bodyBytes,
         uri: uri,
-        elapsed: stopwatch.elapsed,
+        elapsed: elapsed,
+        headersElapsed: headersElapsed,
+        streamElapsed:
+            headersElapsed != null && resultPhase != NetworkPhase.response
+            ? elapsed - headersElapsed
+            : null,
         statusCode: response?.statusCode,
         protocol: protocol ?? requestProtocol,
         headers: response?.headers ?? const {},
-        contentType: response?.headers['content-type'],
+        contentType: responseContentType,
         details: error?.runtimeType.toString(),
         payload: payload,
       );
@@ -91,9 +104,9 @@ class InspectorHttpClient extends http.BaseClient {
       rethrow;
     }
 
+    responseContentType = _contentType(response.headers);
     final protocol =
-        httpResponseProtocol(response.headers['content-type']) ??
-        requestProtocol;
+        httpResponseProtocol(responseContentType) ?? requestProtocol;
     if (!inspector.isCapturing) return response;
 
     final captureBody =
@@ -101,6 +114,7 @@ class InspectorHttpClient extends http.BaseClient {
     // GraphQL status needs the bounded envelope even when previews are off.
     final inspectBody = captureBody || protocol == NetworkProtocol.graphQl;
     final sse = protocol == NetworkProtocol.serverSentEvents;
+    if (sse) sseHeadersElapsed = stopwatch.elapsed;
     final decoder = sse && captureBody
         ? SseDecoder(inspector.maxPayloadBytes, (name, data) {
             inspector.record(
@@ -181,7 +195,7 @@ class InspectorHttpClient extends http.BaseClient {
       );
     });
     if (response case http.BaseResponseWithUrl(:final url)) {
-      return _StreamedResponseWithUrl(observedStream, response, url);
+      return StreamedResponseWithUrl(observedStream, response, url);
     }
     return http.StreamedResponse(
       observedStream,
@@ -199,23 +213,10 @@ class InspectorHttpClient extends http.BaseClient {
   void close() => _client.close();
 }
 
-class _StreamedResponseWithUrl extends http.StreamedResponse
-    implements http.BaseResponseWithUrl {
-  _StreamedResponseWithUrl(
-    Stream<List<int>> stream,
-    http.StreamedResponse response,
-    this.url,
-  ) : super(
-        stream,
-        response.statusCode,
-        contentLength: response.contentLength,
-        request: response.request,
-        headers: response.headers,
-        isRedirect: response.isRedirect,
-        persistentConnection: response.persistentConnection,
-        reasonPhrase: response.reasonPhrase,
-      );
-
-  @override
-  final Uri url;
+String? _contentType(Map<String, String> headers) {
+  if (headers['content-type'] case final value?) return value;
+  for (final entry in headers.entries) {
+    if (entry.key.toLowerCase() == 'content-type') return entry.value;
+  }
+  return null;
 }

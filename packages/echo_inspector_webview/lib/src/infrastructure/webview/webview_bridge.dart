@@ -78,7 +78,8 @@ class InspectorWebViewBridge {
 
     final rawUrl = _string(decoded, 'url');
     final status = decoded['status'];
-    final milliseconds = decoded['ms'];
+    final elapsed = _duration(decoded['ms']);
+    final headersElapsed = _duration(decoded['headersMs']);
     final closeCode = decoded['code'];
     final headers = decoded['headers'];
     final bodyBytes = decoded['bodyBytes'];
@@ -154,8 +155,14 @@ class InspectorWebViewBridge {
       statusCode: status is int && status >= 100 && status <= 599
           ? status
           : null,
-      elapsed: milliseconds is num && milliseconds >= 0 && milliseconds < 1e9
-          ? Duration(microseconds: (milliseconds * 1000).round())
+      elapsed: elapsed,
+      headersElapsed: headersElapsed,
+      streamElapsed:
+          headersElapsed != null &&
+              elapsed != null &&
+              elapsed >= headersElapsed &&
+              (phase == NetworkPhase.error || phase == NetworkPhase.cancelled)
+          ? elapsed - headersElapsed
           : null,
       details: phase == NetworkPhase.closed && closeCode is int
           ? 'Code $closeCode'
@@ -170,4 +177,9 @@ class InspectorWebViewBridge {
     final value = event[key];
     return value is String ? value : null;
   }
+
+  Duration? _duration(Object? milliseconds) =>
+      milliseconds is num && milliseconds >= 0 && milliseconds < 1e9
+      ? Duration(microseconds: (milliseconds * 1000).round())
+      : null;
 }

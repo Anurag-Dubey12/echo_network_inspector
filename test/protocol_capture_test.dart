@@ -152,7 +152,7 @@ void main() {
           return http.StreamedResponse(
             chunks.stream,
             200,
-            headers: {'content-type': 'text/event-stream; charset=utf-8'},
+            headers: {'Content-Type': 'text/event-stream; charset=utf-8'},
           );
         }),
       );
@@ -163,12 +163,18 @@ void main() {
         http.Request('GET', Uri.https('example.test')),
       );
       expect(inspector.events.last.protocol, NetworkProtocol.serverSentEvents);
+      expect(
+        response.headers['Content-Type'],
+        'text/event-stream; charset=utf-8',
+      );
       final bytes = response.stream.toBytes();
-      final body = 'event: order\r\ndata: {"token":"secret","id":42}\r\n\r\n';
-      final first = utf8.encode(body.substring(0, 13));
-      final second = utf8.encode(body.substring(13));
-      chunks.add(first);
-      chunks.add(second);
+      final body =
+          '\uFEFF: ${'x' * 256}\r\n'
+          'event: order\r\ndata: {"token":"secret","id":42}\r\n\r\n';
+      final encoded = utf8.encode(body);
+      chunks.add(encoded.sublist(0, 2));
+      chunks.add(encoded.sublist(2, 145));
+      chunks.add(encoded.sublist(145));
       await Future<void>.delayed(Duration.zero);
       final event = inspector.events.last;
       expect(event.phase, NetworkPhase.received);
@@ -176,7 +182,7 @@ void main() {
       expect(event.payload, contains('[REDACTED]'));
       expect(event.payload, isNot(contains('secret')));
       await chunks.close();
-      expect(utf8.decode(await bytes), body);
+      expect(await bytes, encoded);
     },
   );
 
@@ -260,6 +266,12 @@ void main() {
       NetworkPhase.received,
       NetworkPhase.error,
     ]);
+    final [_, headers, _, failure] = decodeEchoTrace(
+      encodeEchoTrace(inspector.events),
+    );
+    expect(headers.headersElapsed, isNotNull);
+    expect(failure.headersElapsed, headers.headersElapsed);
+    expect(failure.streamElapsed, failure.elapsed! - headers.headersElapsed!);
 
     await tester.pumpWidget(
       MaterialApp(home: EchoNetworkInspectorView(inspector: inspector)),
@@ -270,6 +282,52 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('0.0%'), findsOneWidget);
     expect(find.text('Transport error'), findsOneWidget);
+  });
+
+  testWidgets('Statistics separates request latency and SSE timing', (
+    tester,
+  ) async {
+    final inspector = EchoNetworkInspector();
+    addTearDown(inspector.dispose);
+    inspector.record(
+      session: inspector.newSession(),
+      source: NetworkSource.http,
+      phase: NetworkPhase.response,
+      label: 'GET',
+      statusCode: 200,
+      elapsed: const Duration(milliseconds: 100),
+    );
+    inspector.record(
+      session: inspector.newSession(),
+      source: NetworkSource.http,
+      protocol: NetworkProtocol.serverSentEvents,
+      phase: NetworkPhase.error,
+      label: 'GET',
+      statusCode: 200,
+      elapsed: const Duration(seconds: 60, milliseconds: 12),
+      headersElapsed: const Duration(milliseconds: 12),
+      streamElapsed: const Duration(seconds: 60),
+    );
+    await tester.pumpWidget(
+      MaterialApp(home: EchoNetworkInspectorView(inspector: inspector)),
+    );
+    await tester.tap(find.text('Statistics'));
+    await tester.pumpAndSettle();
+
+    void expectMetric(String label, String value) {
+      final row = find
+          .ancestor(of: find.text(label), matching: find.byType(Row))
+          .first;
+      expect(
+        find.descendant(of: row, matching: find.text(value)),
+        findsOneWidget,
+      );
+    }
+
+    expectMetric('Average (non-SSE)', '100 ms');
+    expectMetric('p95 (non-SSE)', '100 ms');
+    expectMetric('SSE time to headers p95', '12 ms');
+    expectMetric('SSE lifetime p95', '60.00 s');
   });
 
   test('WebView retains GraphQL redaction after a generic JSON response', () {
@@ -305,6 +363,86 @@ void main() {
       encodeEchoTrace(inspector.events),
       isNot(contains('fixture-hidden')),
     );
+  });
+
+  test(
+    'large GraphQL batches preserve redaction and cap preview metadata',
+    () async {
+      final inspector = EchoNetworkInspector();
+      final operations = List.generate(
+        33,
+        (index) => {
+          'operationName': 'GetItem$index',
+          'query':
+              'query GetItem$index { item(label: "fixture-inline") { id } }',
+        },
+      );
+      final body = jsonEncode(operations);
+      final client = InspectorHttpClient(
+        inspector,
+        MockClient((request) async {
+          expect(request.body, body);
+          return http.Response('[]', 200);
+        }),
+      );
+      addTearDown(inspector.dispose);
+      addTearDown(client.close);
+      await client.post(
+        Uri.https('example.test', '/graphql'),
+        headers: {'Content-Type': 'application/json'},
+        body: body,
+      );
+      final request = inspector.events.first;
+      expect(request.protocol, NetworkProtocol.graphQl);
+      final preview = jsonDecode(request.payload!) as List<dynamic>;
+      expect(preview, hasLength(32));
+      expect(preview.last, {'operationName': 'GetItem31'});
+      expect(
+        encodeEchoTrace(inspector.events),
+        isNot(contains('fixture-inline')),
+      );
+      expect(
+        formatEchoCaptureReport(inspector.events),
+        isNot(contains('query GetItem')),
+      );
+    },
+  );
+
+  test('WebView GraphQL outcomes use the captured request envelope', () {
+    final inspector = EchoNetworkInspector();
+    addTearDown(inspector.dispose);
+    final bridge = InspectorWebViewBridge(
+      inspector,
+      allowedOrigins: {'https://example.test'},
+    );
+    const frame = {
+      'id': 'fetch-request-object',
+      'kind': 'http',
+      'label': 'POST',
+      'page': 'https://example.test/',
+      'url': 'https://example.test/api',
+      'contentType': 'application/json',
+    };
+    bridge.handleMessage(
+      jsonEncode({
+        ...frame,
+        'phase': 'request',
+        'payload': '{"query":"query FindOrder { order { id } }"}',
+      }),
+    );
+    bridge.handleMessage(
+      jsonEncode({
+        ...frame,
+        'phase': 'response',
+        'status': 200,
+        'payload': '{"errors":[{"message":"Unavailable"}]}',
+      }),
+    );
+    final [request, response] = inspector.events;
+    expect(request.session, response.session);
+    expect(response.protocol, NetworkProtocol.graphQl);
+    expect(response.graphQlOutcome, GraphQlOutcome.failure);
+    expect(request.payload, isNot(contains('query FindOrder')));
   });
 
   test('HTTP classifies GraphQL and strips inline document arguments', () async {
@@ -416,13 +554,22 @@ void main() {
       };
       bridge.handleMessage(jsonEncode({...frame, 'phase': 'request'}));
       bridge.handleMessage(
-        jsonEncode({...frame, 'phase': 'cancelled', 'ms': 27}),
+        jsonEncode({
+          ...frame,
+          'phase': 'cancelled',
+          'status': 200,
+          'headersMs': 12,
+          'ms': 27,
+        }),
       );
       final [request, cancelled] = inspector.events;
       expect(cancelled.phase, NetworkPhase.cancelled);
       expect(cancelled.session, request.session);
       expect(cancelled.isHttpExchange, isTrue);
       expect(cancelled.elapsed, const Duration(milliseconds: 27));
+      expect(cancelled.statusCode, 200);
+      expect(cancelled.headersElapsed, const Duration(milliseconds: 12));
+      expect(cancelled.streamElapsed, const Duration(milliseconds: 15));
       bridge.handleMessage(jsonEncode({...frame, 'phase': 'request'}));
       expect(inspector.events.last.session, isNot(request.session));
     },
@@ -520,6 +667,12 @@ void main() {
         ]);
         expect(events.last.statusCode, 200);
         expect(events.last.protocol, NetworkProtocol.serverSentEvents);
+        expect(events[1].headersElapsed, isNotNull);
+        expect(events.last.headersElapsed, events[1].headersElapsed);
+        expect(
+          events.last.streamElapsed,
+          events.last.elapsed! - events[1].headersElapsed!,
+        );
       }
     },
   );

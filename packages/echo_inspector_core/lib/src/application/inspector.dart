@@ -115,6 +115,8 @@ class EchoNetworkInspector extends ChangeNotifier {
     Uri? uri,
     int? statusCode,
     Duration? elapsed,
+    Duration? headersElapsed,
+    Duration? streamElapsed,
     String? client,
     int? bodyBytes,
     Map<String, Object?> headers = const {},
@@ -163,6 +165,8 @@ class EchoNetworkInspector extends ChangeNotifier {
             ? classifyGraphQlResponse(payload, maxPayloadBytes)
             : null,
         elapsed: elapsed,
+        headersElapsed: headersElapsed,
+        streamElapsed: streamElapsed,
         client: client == null ? null : _sanitizer.label(client),
         bodyBytes: bodyBytes,
         headers: _sanitizer.headers(headers),

@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../inspector_theme.dart';
-import '../models/activity_query.dart';
 import '../models/entry_comparison.dart';
 import '../models/inspection_entry.dart';
-import '../widgets/entry_tile.dart';
+import '../widgets/comparison/compared_entry_summary.dart';
+import '../widgets/comparison/comparison_change_row.dart';
 
 class CompareCallsPage extends StatefulWidget {
   const CompareCallsPage({
@@ -54,8 +53,8 @@ class _CompareCallsPageState extends State<CompareCallsPage> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 64),
               children: [
-                _ComparedEntry(label: 'Before', entry: before),
-                _ComparedEntry(label: 'After', entry: after),
+                ComparedEntrySummary(label: 'Before', entry: before),
+                ComparedEntrySummary(label: 'After', entry: after),
                 const Divider(height: 20),
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 4),
@@ -75,7 +74,7 @@ class _CompareCallsPageState extends State<CompareCallsPage> {
                     ),
                   ),
                   for (final change in section.value)
-                    _ChangeRow(
+                    ComparisonChangeRow(
                       key: ValueKey((section.key, change.label)),
                       change: change,
                     ),
@@ -84,157 +83,6 @@ class _CompareCallsPageState extends State<CompareCallsPage> {
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _ComparedEntry extends StatelessWidget {
-  const _ComparedEntry({required this.label, required this.entry});
-
-  final String label;
-  final InspectionEntry entry;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 6),
-    child: Row(
-      children: [
-        Text(label, style: Theme.of(context).textTheme.labelMedium),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Text(
-            '${entry.event.label}  ${entry.path.isEmpty ? entry.event.protocol.displayName : entry.path}',
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-        const SizedBox(width: 8),
-        Flexible(
-          child: Text(
-            statusLabel(entry),
-            textAlign: TextAlign.end,
-            style: TextStyle(color: entryAccent(context, entry)),
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
-class _ChangeRow extends StatefulWidget {
-  const _ChangeRow({super.key, required this.change});
-
-  final FieldChange change;
-
-  @override
-  State<_ChangeRow> createState() => _ChangeRowState();
-}
-
-class _ChangeRowState extends State<_ChangeRow> {
-  bool _expanded = false;
-
-  bool _needsPreview(String? value) =>
-      value != null &&
-      (value.length > 160 || '\n'.allMatches(value).length > 3);
-
-  @override
-  Widget build(BuildContext context) {
-    final change = widget.change;
-    final previewBefore = _needsPreview(change.before);
-    final previewAfter = _needsPreview(change.after);
-    final before = _Delta(
-      sign: '−',
-      label: 'Before',
-      value: change.before,
-      color: inspectorFailure,
-      preview: previewBefore && !_expanded,
-    );
-    final after = _Delta(
-      sign: '+',
-      label: 'After',
-      value: change.after,
-      color: inspectorSuccess,
-      preview: previewAfter && !_expanded,
-    );
-
-    return Padding(
-      padding: const EdgeInsets.only(top: 12, bottom: 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(change.label, style: Theme.of(context).textTheme.titleSmall),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              if (constraints.maxWidth < 600) {
-                return Column(children: [before, after]);
-              }
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(child: before),
-                  const SizedBox(width: 20),
-                  Expanded(child: after),
-                ],
-              );
-            },
-          ),
-          if (previewBefore || previewAfter)
-            TextButton(
-              onPressed: () => setState(() => _expanded = !_expanded),
-              child: Text(_expanded ? 'Show less' : 'Show full values'),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Delta extends StatelessWidget {
-  const _Delta({
-    required this.sign,
-    required this.label,
-    required this.value,
-    required this.color,
-    required this.preview,
-  });
-
-  final String sign;
-  final String label;
-  final String? value;
-  final Color color;
-  final bool preview;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = value ?? 'Unavailable';
-    final style = Theme.of(
-      context,
-    ).textTheme.bodyMedium?.copyWith(fontFamily: 'monospace');
-
-    return Padding(
-      padding: const EdgeInsets.only(top: 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 22,
-            child: Text(
-              sign,
-              semanticsLabel: label,
-              style: TextStyle(color: color),
-            ),
-          ),
-          Expanded(
-            child: preview
-                ? Text(
-                    text,
-                    style: style,
-                    maxLines: 4,
-                    overflow: TextOverflow.ellipsis,
-                  )
-                : SelectableText(text, style: style),
-          ),
-        ],
       ),
     );
   }
