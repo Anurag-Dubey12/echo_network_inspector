@@ -27,14 +27,31 @@ dev_dependencies:
   dio: ^5.9.0
   http: ^1.5.0
 
+topics:
+  - network
+  - debugging
+  - http
+  - websocket
+  - webview
+
 screenshots:
-  - description: Grouped HTTP exchanges and individual stream events in the activity view.
-    path: doc/screenshots/activity.png
-  - description: Request headers and an expandable JSON preview in dark mode.
-    path: doc/screenshots/request-details.png
-  - description: A waterfall showing how requests and stream events overlap.
-    path: doc/screenshots/waterfall.png
-  - description: Timing metrics and HTTP outcome distributions in dark mode.
-    path: doc/screenshots/statistics.png
-  - description: Two completed HTTP exchanges compared using their captured fields.
-    path: doc/screenshots/comparison.png
+  - description: HTTP, GraphQL, and WebSocket traffic with request outcomes.
+    path: screenshots/activity.png
+  - description: Waterfall with request durations and WebSocket event markers.
+    path: screenshots/waterfall.png
+  - description: Request counts, success rate, latency, and HTTP outcomes.
+    path: screenshots/statistics.png
+  - description: GraphQL call overview with HTTP status and GraphQL outcome.
+    path: screenshots/graphql-overview.png
+  - description: GraphQL request headers, operation name, and variables.
+    path: screenshots/graphql-request.png
+  - description: GraphQL response status, headers, and formatted JSON body.
+    path: screenshots/graphql-response.png
+  - description: Named WebSocket events with Sent and Received labels.
+    path: screenshots/websocket-traffic.png
+  - description: WebSocket event overview with URL, source, and transport.
+    path: screenshots/websocket-overview.png
+  - description: Sent WebSocket JSON payload with a redacted token.
+    path: screenshots/websocket-sent.png
+  - description: Received WebSocket event with a formatted JSON payload.
+    path: screenshots/websocket-received.png

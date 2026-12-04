@@ -1,0 +1,1 @@
+enum LauncherAction { statistics, clear }

@@ -6,8 +6,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../webview_demo.dart';
-import 'alice_comparison.dart';
 import 'demo_network.dart';
+import 'demo_socket_feed.dart';
+import 'socket_demo_page.dart';
 
 typedef _Check = ({
   String label,
@@ -16,17 +17,22 @@ typedef _Check = ({
 });
 
 class DemoPage extends StatefulWidget {
-  const DemoPage({super.key, required this.inspector, required this.alice});
+  const DemoPage({
+    super.key,
+    required this.inspector,
+    required this.fixture,
+    required this.socketFeed,
+  });
 
   final EchoNetworkInspector inspector;
-  final AliceComparison alice;
+  final Uri? fixture;
+  final DemoSocketFeed socketFeed;
 
   @override
   State<DemoPage> createState() => _DemoPageState();
 }
 
 class _DemoPageState extends State<DemoPage> {
-  static const _configuredServer = String.fromEnvironment('DEMO_SERVER');
   EchoNetworkInspector get _inspector => widget.inspector;
   final _results = <String, String>{};
   late final DemoNetwork _network;
@@ -38,13 +44,22 @@ class _DemoPageState extends State<DemoPage> {
   @override
   void initState() {
     super.initState();
-    final fixture = _configuredServer.isEmpty
-        ? null
-        : Uri.parse(_configuredServer);
-    _network = DemoNetwork(_inspector, alice: widget.alice, fixture: fixture);
+    final fixture = widget.fixture;
+    _network = DemoNetwork(_inspector, fixture: fixture);
     final rest = fixture == null ? 'JSONPlaceholder' : 'Local fixture';
     _httpChecks = [
       (label: 'package:http GET', service: rest, run: _network.getPost),
+      (
+        label: 'package:http HEAD',
+        service: fixture == null ? 'HTTPBingo' : rest,
+        run: () => _network.checkHttpMethod('HEAD'),
+      ),
+      if (!kIsWeb || fixture != null)
+        (
+          label: 'package:http OPTIONS',
+          service: rest,
+          run: () => _network.checkHttpMethod('OPTIONS'),
+        ),
       for (final method in ['POST', 'PUT', 'PATCH', 'DELETE'])
         (
           label: 'package:http $method',
@@ -71,11 +86,6 @@ class _DemoPageState extends State<DemoPage> {
         label: 'SpaceX launches',
         service: fixture == null ? 'SpaceX GraphQL' : rest,
         run: _network.querySpaceX,
-      ),
-      (
-        label: 'WebSocket echo',
-        service: fixture == null ? 'Postman Echo' : rest,
-        run: _network.echoMessage,
       ),
       if (fixture != null)
         (label: 'Server-Sent Events', service: rest, run: _network.readEvents),
@@ -170,16 +180,14 @@ class _DemoPageState extends State<DemoPage> {
                       onPressed: _running ? null : () => _run(_httpChecks),
                       child: const Text('Run HTTP'),
                     ),
-                    OutlinedButton(
-                      onPressed: widget.alice.open,
-                      child: const Text('Open Alice'),
-                    ),
                   ],
                 ),
                 const SizedBox(height: 12),
                 ExpansionTile(
                   title: const Text('HTTP requests'),
-                  subtitle: const Text('GET, POST, PUT, PATCH, DELETE and 404'),
+                  subtitle: const Text(
+                    'Read, write, check headers, and trigger errors',
+                  ),
                   tilePadding: EdgeInsets.zero,
                   children: [
                     for (final check in _httpChecks) _checkTile(check),
@@ -192,6 +200,20 @@ class _DemoPageState extends State<DemoPage> {
                 ],
                 ListTile(
                   contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.swap_vert),
+                  title: const Text('Live socket'),
+                  subtitle: const Text('Automatic events every 3 seconds'),
+                  onTap: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => SocketDemoPage(feed: widget.socketFeed),
+                    ),
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.web),
                   title: const Text('Embedded WebView'),
                   subtitle: Text(
                     supportsWebView

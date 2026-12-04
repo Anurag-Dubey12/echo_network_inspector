@@ -1,10 +1,18 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'live_web_page.dart';
+import 'demo_socket.dart';
 
 /// Serves the example's synthetic traffic on the local fixture.
-Future<void> handleDemoRequest(HttpRequest request) async {
+Future<void> handleDemoRequest(
+  HttpRequest request,
+  Map<String, String> webAssets,
+) async {
+  if (request.uri.path == '/ws/events' &&
+      WebSocketTransformer.isUpgradeRequest(request)) {
+    await handleDemoSocket(request);
+    return;
+  }
   if (request.uri.path == '/ws' &&
       WebSocketTransformer.isUpgradeRequest(request)) {
     final socket = await WebSocketTransformer.upgrade(request);
@@ -26,9 +34,11 @@ Future<void> handleDemoRequest(HttpRequest request) async {
     ..set('cache-control', 'no-store');
   if (request.method == 'OPTIONS') {
     response.statusCode = HttpStatus.noContent;
-  } else if (request.uri.path == '/') {
-    response.headers.contentType = ContentType.html;
-    response.write(liveWebPage);
+  } else if (webAssets[request.uri.path] case final asset?) {
+    response.headers.contentType = request.uri.path == '/'
+        ? ContentType.html
+        : ContentType('text', 'javascript', charset: 'utf-8');
+    response.write(asset);
   } else if (request.uri.path.startsWith('/auth/')) {
     await _auth(request);
   } else if (request.uri.path == '/binary') {
@@ -87,11 +97,18 @@ Future<void> _auth(HttpRequest request) async {
   response.headers.contentType = ContentType.json;
   final authorization = request.headers.value(HttpHeaders.authorizationHeader);
   final mode = request.uri.pathSegments.last;
+  final signedIn = const {
+    'Bearer demo-access-token',
+    'Bearer demo-access-token-refreshed',
+  }.contains(authorization);
 
   // These values are public fixtures and are valid only on this loopback demo.
   final accepted = switch (mode) {
     'login' => request.method == 'POST' && body.contains('demo-password'),
-    'bearer' => authorization == 'Bearer demo-access-token',
+    'bearer' || 'profile' || 'orders' => signedIn,
+    'refresh' =>
+      request.method == 'POST' && body.contains('demo-refresh-token'),
+    'logout' => request.method == 'POST' && signedIn,
     'basic' =>
       authorization ==
           'Basic ${base64Encode(utf8.encode('demo:demo-password'))}',
@@ -116,12 +133,30 @@ Future<void> _auth(HttpRequest request) async {
         ..path = '/auth/',
     );
   }
+  if (mode == 'logout') {
+    response.cookies.add(
+      Cookie('echo_demo', '')
+        ..httpOnly = true
+        ..path = '/auth/'
+        ..maxAge = 0,
+    );
+  }
   response.write(
     jsonEncode({
       'accepted': true,
       'mode': mode,
-      if (mode == 'login') 'accessToken': 'demo-access-token',
-      if (mode == 'login') 'refreshToken': 'demo-refresh-token',
+      if (mode == 'login' || mode == 'refresh') ...{
+        'accessToken': mode == 'login'
+            ? 'demo-access-token'
+            : 'demo-access-token-refreshed',
+        'refreshToken': 'demo-refresh-token',
+      },
+      if (mode == 'profile') 'name': 'Demo Customer',
+      if (mode == 'orders')
+        'orders': [
+          {'reference': 'ORD-1042', 'status': 'Shipped'},
+          {'reference': 'ORD-1051', 'status': 'Processing'},
+        ],
     }),
   );
 }

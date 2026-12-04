@@ -5,36 +5,29 @@ import 'package:dio/dio.dart';
 import 'package:echo_inspector_core/echo_inspector_core.dart';
 import 'package:echo_inspector_dio/echo_inspector_dio.dart';
 import 'package:echo_inspector_http/echo_inspector_http.dart';
-import 'package:echo_inspector_websocket/echo_inspector_websocket.dart';
 import 'package:http/http.dart' as http;
-
-import 'alice_comparison.dart';
 
 /// Exercises the same adapters against public APIs or the local test fixture.
 class DemoNetwork {
-  DemoNetwork(this.inspector, {required this.alice, this.fixture})
+  DemoNetwork(this.inspector, {this.fixture})
     : _dio = Dio(
         BaseOptions(connectTimeout: _timeout, receiveTimeout: _timeout),
       )..interceptors.add(InspectorDioInterceptor(inspector)),
-      _http = InspectorHttpClient(inspector, http.Client()) {
-    alice.attachTo(_dio);
-  }
+      _http = InspectorHttpClient(inspector, http.Client());
 
   static const _timeout = Duration(seconds: 10);
   static final _rest = Uri.https('jsonplaceholder.typicode.com');
   static final _graphqlZero = Uri.https('graphqlzero.almansi.me', '/api');
   static final _spaceX = Uri.https('spacex-production.up.railway.app', '/');
-  static final _echo = Uri.parse('wss://ws.postman-echo.com/raw');
 
   final EchoNetworkInspector inspector;
-  final AliceComparison alice;
   final Uri? fixture;
   final Dio _dio;
   final InspectorHttpClient _http;
 
   Future<String> getPost() async {
     final url = fixture?.resolve('/orders') ?? _rest.resolve('/posts/1');
-    final response = await alice.observeHttp(_http.get(url)).timeout(_timeout);
+    final response = await _http.get(url).timeout(_timeout);
     if (response.statusCode != 200) {
       throw StateError('The server returned HTTP ${response.statusCode}.');
     }
@@ -42,10 +35,26 @@ class DemoNetwork {
     return '200 · item #${data['id'] ?? data['orderId']}';
   }
 
+  Future<String> checkHttpMethod(String method) async {
+    final url =
+        fixture?.resolve('/orders') ??
+        (method == 'HEAD'
+            ? Uri.https('httpbingo.org', '/head')
+            : _rest.resolve('/posts'));
+    final response = await _http
+        .send(http.Request(method, url))
+        .then(http.Response.fromStream)
+        .timeout(_timeout);
+    if (response.statusCode ~/ 100 != 2) {
+      throw StateError('The server returned HTTP ${response.statusCode}.');
+    }
+    return '${response.statusCode} · headers received';
+  }
+
   Future<String> getMissingPost() async {
     final uri =
         fixture?.resolve('/missing') ?? _rest.resolve('/posts/99999999');
-    final response = await alice.observeHttp(_http.get(uri)).timeout(_timeout);
+    final response = await _http.get(uri).timeout(_timeout);
     if (response.statusCode != 404) {
       throw StateError('Expected a 404, received ${response.statusCode}.');
     }
@@ -71,11 +80,9 @@ class DemoNetwork {
       request.headers['content-type'] = 'application/json; charset=utf-8';
       request.body = body;
     }
-    final response = await alice
-        .observeHttp(
-          _http.send(request).then(http.Response.fromStream),
-          body: body,
-        )
+    final response = await _http
+        .send(request)
+        .then(http.Response.fromStream)
         .timeout(_timeout);
     if (response.statusCode ~/ 100 != 2) {
       throw StateError('The server returned HTTP ${response.statusCode}.');
@@ -179,32 +186,6 @@ class DemoNetwork {
     }
     final body = await response.stream.bytesToString().timeout(_timeout);
     return 'Received ${RegExp('event:').allMatches(body).length} SSE events';
-  }
-
-  Future<String> echoMessage() async {
-    final server = fixture;
-    final endpoint = server == null
-        ? _echo
-        : server
-              .resolve('/ws')
-              .replace(scheme: server.scheme == 'https' ? 'wss' : 'ws');
-    const message = '{"event":"echo.demo","value":42}';
-    final socket = InspectorWebSocketChannel.connect(inspector, endpoint);
-    try {
-      await socket.ready.timeout(_timeout);
-      final reply = socket.stream
-          .firstWhere((value) => value == message)
-          .timeout(_timeout);
-      socket.sink.add(message);
-      await reply;
-      return 'Echo received';
-    } finally {
-      try {
-        await socket.sink.close().timeout(const Duration(seconds: 2));
-      } on TimeoutException {
-        // A remote peer can disconnect without acknowledging the close.
-      }
-    }
   }
 
   void close() {

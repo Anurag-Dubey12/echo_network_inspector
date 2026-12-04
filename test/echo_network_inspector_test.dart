@@ -475,7 +475,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('saved.json'), findsOneWidget);
     expect(find.text('POST  /saved'), findsOneWidget);
-    expect(find.byTooltip('Delete all calls'), findsNothing);
+    expect(find.byTooltip('Clear traffic'), findsNothing);
     await tester.enterText(find.byType(EditableText), 'status:4xx');
     await tester.pumpAndSettle();
     expect(find.text('POST  /saved'), findsOneWidget);
@@ -509,6 +509,146 @@ void main() {
       expect(find.text('Share JSON file'), findsOneWidget);
     },
   );
+
+  testWidgets('WebView console payload shows arguments and redacts JSON', (
+    tester,
+  ) async {
+    final inspector = EchoNetworkInspector(
+      capturePlainText: true,
+      sensitiveKeys: {'privateField'},
+    );
+    addTearDown(inspector.dispose);
+    final bridge = InspectorWebViewBridge(
+      inspector,
+      allowedOrigins: {'https://example.com'},
+    );
+    bridge.handleMessage(
+      jsonEncode({
+        'id': 'console-1',
+        'page': 'https://example.com',
+        'kind': 'console',
+        'phase': 'console',
+        'label': 'log',
+        'payload': [
+          '',
+          'Page ready',
+          {'orderId': 42, 'privateField': 'private-value'},
+          '{"token":"console-secret","state":"connected"}',
+        ],
+      }),
+    );
+    final preview = inspector.events.single.payload;
+    expect(preview, isNot(contains('private-value')));
+    expect(preview, isNot(contains('console-secret')));
+    expect(preview, contains('[REDACTED]'));
+
+    await tester.pumpWidget(
+      MaterialApp(home: EchoNetworkInspectorView(inspector: inspector)),
+    );
+    await tester.tap(find.text('log · Console'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(Tab, 'Payload'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Page ready'), findsOneWidget);
+    expect(find.textContaining('"orderId": 42'), findsOneWidget);
+    expect(find.textContaining('"state": "connected"'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  test(
+    'WebView console previews respect text and payload capture settings',
+    () {
+      for (final capturePayloads in [true, false]) {
+        final inspector = EchoNetworkInspector(
+          capturePayloads: capturePayloads,
+        );
+        addTearDown(inspector.dispose);
+        final bridge = InspectorWebViewBridge(
+          inspector,
+          allowedOrigins: {'https://example.com'},
+        );
+        bridge.handleMessage(
+          jsonEncode({
+            'id': 'console-2',
+            'page': 'https://example.com',
+            'kind': 'console',
+            'phase': 'console',
+            'label': 'info',
+            'payload': [
+              'private text',
+              {'orderId': 42},
+              false,
+              null,
+            ],
+          }),
+        );
+        final event = inspector.events.single;
+        expect(event.phase, NetworkPhase.console);
+        if (capturePayloads) {
+          expect(jsonDecode(event.payload!), [
+            '[Console text omitted]',
+            {'orderId': 42},
+            false,
+            null,
+          ]);
+        } else {
+          expect(event.payload, isNull);
+        }
+      }
+    },
+  );
+
+  testWidgets('traffic shows and filters Flutter and WebView socket names', (
+    tester,
+  ) async {
+    final inspector = EchoNetworkInspector();
+    addTearDown(inspector.dispose);
+    inspector.record(
+      session: 1,
+      source: NetworkSource.webSocket,
+      phase: NetworkPhase.sent,
+      label: 'WebSocket',
+      payload: '{"event":"order.updated.42"}',
+    );
+    final bridge = InspectorWebViewBridge(
+      inspector,
+      allowedOrigins: {'https://example.com'},
+    );
+    bridge.handleMessage(
+      jsonEncode({
+        'id': 'socket-1',
+        'page': 'https://example.com',
+        'url': 'wss://example.com/updates',
+        'kind': 'socket',
+        'phase': 'received',
+        'label': 'WebSocket',
+        'payload': '{"event":"server.order.updated.42"}',
+      }),
+    );
+    await tester.pumpWidget(
+      MaterialApp(home: EchoNetworkInspectorView(inspector: inspector)),
+    );
+
+    Future<void> search(String value) async {
+      await tester.enterText(find.byType(EditableText), value);
+      await tester.pumpAndSettle();
+    }
+
+    final sent = find.text('Sent · order.updated.42');
+    final received = find.text('Received · server.order.updated.42');
+    await search('event:ORDER.UPDATED');
+    expect(sent, findsOneWidget);
+    expect(received, findsOneWidget);
+    expect(find.text('WebView · WebSocket'), findsOneWidget);
+
+    await search('source:webview event:order.updated phase:received');
+    expect(sent, findsNothing);
+    expect(received, findsOneWidget);
+
+    await search('source:websocket event:order.updated phase:sent');
+    expect(sent, findsOneWidget);
+    expect(received, findsNothing);
+  });
 
   testWidgets('inspector filters the timeline and shows details', (
     tester,
@@ -591,14 +731,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('ECHO Inspector'), findsOneWidget);
     expect(find.text('GET  /orders'), findsOneWidget);
-    expect(find.text('WebSocket · Received'), findsNothing);
+    expect(find.text('Received · order.updated'), findsNothing);
     await tester.tap(find.byTooltip('Clear search'));
     await tester.pumpAndSettle();
     expect(find.byTooltip('Filters'), findsNothing);
     await tester.enterText(find.byType(EditableText), 'source:websocket');
     await tester.pumpAndSettle();
     expect(find.text('GET  /orders'), findsNothing);
-    await tester.tap(find.text('WebSocket · Received'));
+    await tester.tap(find.text('Received · order.updated'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Payload'));
     await tester.pumpAndSettle();
@@ -610,7 +750,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Compare event'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('WebSocket · Sent'));
+    await tester.tap(find.text('Sent · order.requested'));
     await tester.pumpAndSettle();
     expect(find.text('Compare traffic'), findsOneWidget);
     expect(find.text('Captured value'), findsOneWidget);
@@ -639,15 +779,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('HTTP calls'), findsOneWidget);
     expect(find.text('Success rate'), findsOneWidget);
-    await tester.tap(find.byTooltip('Delete all calls'));
+    await tester.tap(find.byTooltip('Clear traffic'));
     await tester.pumpAndSettle();
-    expect(find.text('Delete all calls?'), findsOneWidget);
+    expect(find.text('Clear captured traffic?'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(inspector.events, isNotEmpty);
-    await tester.tap(find.byTooltip('Delete all calls'));
+    await tester.tap(find.byTooltip('Clear traffic'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Delete all'));
+    await tester.tap(find.text('Clear all'));
     await tester.pumpAndSettle();
     expect(inspector.events, isEmpty);
   });

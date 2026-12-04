@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import 'package:echo_inspector_core/echo_inspector_core.dart';
 import '../infrastructure/capture_file.dart';
+import 'dialogs/clear_traffic_dialog.dart';
+import 'dialogs/search_help_dialog.dart';
 import 'enums/inspector_panel.dart';
 import 'enums/timeline_selection.dart';
 import 'inspector_theme.dart';
@@ -16,10 +18,13 @@ import 'widgets/share_capture_button.dart';
 
 /// Shares the inspection UI between a live recorder and a read-only snapshot.
 class InspectorWorkspace extends StatefulWidget {
-  const InspectorWorkspace.live(EchoNetworkInspector live, {super.key})
-    : inspector = live,
-      snapshot = null,
-      fileName = null;
+  const InspectorWorkspace.live(
+    EchoNetworkInspector live, {
+    super.key,
+    this.selectedPanel,
+  }) : inspector = live,
+       snapshot = null,
+       fileName = null;
 
   const InspectorWorkspace.snapshot(
     List<NetworkEvent> events,
@@ -27,11 +32,13 @@ class InspectorWorkspace extends StatefulWidget {
     super.key,
   }) : inspector = null,
        snapshot = events,
-       fileName = name;
+       fileName = name,
+       selectedPanel = null;
 
   final EchoNetworkInspector? inspector;
   final List<NetworkEvent>? snapshot;
   final String? fileName;
+  final ValueNotifier<InspectorPanel>? selectedPanel;
 
   @override
   State<InspectorWorkspace> createState() => _InspectorWorkspaceState();
@@ -43,12 +50,13 @@ class _InspectorWorkspaceState extends State<InspectorWorkspace>
   var _matchesQuery = compileActivityQuery('');
   late final _tabs = TabController(
     length: InspectorPanel.values.length,
+    initialIndex:
+        widget.selectedPanel?.value.index ?? InspectorPanel.traffic.index,
     vsync: this,
   )..addListener(_updatePanel);
 
   InspectorPanel get _panel => InspectorPanel.values[_tabs.index];
 
-  void _updatePanel() => setState(() {});
   InspectionEntry? _comparison;
   bool _openingCapture = false;
   late final _snapshotEntries = buildInspectionEntries(widget.snapshot!);
@@ -56,7 +64,35 @@ class _InspectorWorkspaceState extends State<InspectorWorkspace>
   List<NetworkEvent> get _events => widget.snapshot ?? widget.inspector!.events;
 
   @override
+  void initState() {
+    super.initState();
+    widget.selectedPanel?.addListener(_selectPanel);
+  }
+
+  @override
+  void didUpdateWidget(covariant InspectorWorkspace oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.selectedPanel != widget.selectedPanel) {
+      oldWidget.selectedPanel?.removeListener(_selectPanel);
+      widget.selectedPanel?.addListener(_selectPanel);
+      _selectPanel();
+    }
+  }
+
+  void _selectPanel() {
+    if (widget.selectedPanel?.value case final panel?) {
+      _tabs.index = panel.index;
+    }
+  }
+
+  void _updatePanel() {
+    widget.selectedPanel?.value = _panel;
+    setState(() {});
+  }
+
+  @override
   void dispose() {
+    widget.selectedPanel?.removeListener(_selectPanel);
     _tabs.dispose();
     _search.dispose();
     super.dispose();
@@ -88,7 +124,7 @@ class _InspectorWorkspaceState extends State<InspectorWorkspace>
               icon: const Icon(Icons.folder_open_outlined),
             ),
             IconButton(
-              tooltip: 'Delete all calls',
+              tooltip: 'Clear traffic',
               onPressed: () => _confirmClear(context, inspector),
               icon: const Icon(Icons.delete_outline),
             ),
@@ -106,7 +142,22 @@ class _InspectorWorkspaceState extends State<InspectorWorkspace>
                 final all = inspector == null
                     ? _snapshotEntries
                     : buildInspectionEntries(inspector.events);
-                final visible = all.where(_matches).toList();
+                // The launcher can clear this capture while the workspace is open.
+                final selection = _comparison;
+                final comparison =
+                    selection != null &&
+                        all.any((entry) => entry.event.id == selection.event.id)
+                    ? selection
+                    : null;
+                final visible = all
+                    .where(
+                      (row) =>
+                          (comparison == null ||
+                              !row.pending &&
+                                  row.event.id != comparison.event.id) &&
+                          _matchesQuery(row),
+                    )
+                    .toList();
                 final failures = all.where((row) => row.failed).length;
                 final pending = all.where((row) => row.pending).length;
                 return Column(
@@ -149,7 +200,7 @@ class _InspectorWorkspaceState extends State<InspectorWorkspace>
                                 ? 'Search syntax'
                                 : 'Clear search',
                             onPressed: _search.text.isEmpty
-                                ? _showSearchHelp
+                                ? () => showSearchHelpDialog(context)
                                 : _resetSearch,
                             icon: Icon(
                               _search.text.isEmpty
@@ -173,14 +224,14 @@ class _InspectorWorkspaceState extends State<InspectorWorkspace>
                         Tab(text: 'Statistics'),
                       ],
                     ),
-                    if (_comparison case final comparison?)
+                    if (comparison != null)
                       _scopeBanner(
                         'Choose another entry · ${comparison.title}',
                         Icons.close,
                         () => setState(() => _comparison = null),
                       ),
                     const SizedBox(height: 6),
-                    Expanded(child: _content(visible, all.isEmpty)),
+                    Expanded(child: _content(visible, all.isEmpty, comparison)),
                   ],
                 );
               },
@@ -225,34 +276,7 @@ class _InspectorWorkspaceState extends State<InspectorWorkspace>
     BuildContext context,
     EchoNetworkInspector inspector,
   ) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) {
-        final colors = Theme.of(context).colorScheme;
-        return AlertDialog(
-          icon: Icon(Icons.delete_outline_rounded, color: colors.error),
-          title: const Text('Delete all calls?'),
-          content: const Text(
-            'This clears the current capture, including requests and WebView events.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: colors.error,
-                foregroundColor: colors.onError,
-              ),
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Delete all'),
-            ),
-          ],
-        );
-      },
-    );
-    if (!mounted || confirmed != true) return;
+    if (!await showClearTrafficDialog(context) || !mounted) return;
     setState(() => _comparison = null);
     inspector.clear();
   }
@@ -273,7 +297,11 @@ class _InspectorWorkspaceState extends State<InspectorWorkspace>
           ],
         ),
       );
-  Widget _content(List<InspectionEntry> entries, bool empty) {
+  Widget _content(
+    List<InspectionEntry> entries,
+    bool empty,
+    InspectionEntry? comparison,
+  ) {
     if (entries.isEmpty) {
       return Center(
         child: Padding(
@@ -298,24 +326,19 @@ class _InspectorWorkspaceState extends State<InspectorWorkspace>
             const Divider(height: 1, indent: 16, endIndent: 16),
         itemBuilder: (context, index) {
           final entry = entries[entries.length - 1 - index];
-          return EntryTile(entry: entry, onTap: () => _open(entry));
+          return EntryTile(entry: entry, onTap: () => _open(entry, comparison));
         },
       ),
       InspectorPanel.waterfall => CaptureWaterfall(
         entries: entries,
-        onTap: _open,
+        onTap: (entry) => _open(entry, comparison),
       ),
       InspectorPanel.statistics => CaptureStatistics(entries: entries),
     };
   }
 
-  bool _matches(InspectionEntry entry) =>
-      (_comparison == null ||
-          !entry.pending && entry.event.id != _comparison?.event.id) &&
-      _matchesQuery(entry);
-
-  Future<void> _open(InspectionEntry entry) async {
-    if (_comparison case final comparison?) {
+  Future<void> _open(InspectionEntry entry, InspectionEntry? comparison) async {
+    if (comparison != null) {
       setState(() => _comparison = null);
       await Navigator.of(context).push<void>(
         MaterialPageRoute(
@@ -363,22 +386,4 @@ class _InspectorWorkspaceState extends State<InspectorWorkspace>
     _search.clear();
     setState(() => _matchesQuery = compileActivityQuery(''));
   }
-
-  void _showSearchHelp() => showDialog<void>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: const Text('Search traffic'),
-      content: const Text(
-        'Use words or combine fields such as status:4xx method:POST.\n\n'
-        'Fields include status, method, host, path, trace, protocol, source and phase. '
-        'Use quotes for values with spaces, such as trace:"Sample order".',
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Done'),
-        ),
-      ],
-    ),
-  );
 }

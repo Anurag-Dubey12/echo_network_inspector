@@ -85,7 +85,7 @@ class _WebViewDemoState extends State<WebViewDemo> {
               final script = bridge.initializationScript;
               if (script.isNotEmpty) await _controller.runJavaScript(script);
               await _controller.runJavaScript(
-                "document.querySelector('#run')?.removeAttribute('disabled')",
+                "document.dispatchEvent(new Event('echo-demo-ready'))",
               );
             } catch (_) {
               _showLoadError();
@@ -94,7 +94,7 @@ class _WebViewDemoState extends State<WebViewDemo> {
         ),
       );
       if (!mounted) return;
-      await _controller.loadRequest(pageUrl.resolve('/'));
+      await _controller.loadRequest(pageUrl.resolve('/?embedded=1'));
       if (mounted) setState(() => _ready = true);
     } catch (_) {
       _showLoadError();

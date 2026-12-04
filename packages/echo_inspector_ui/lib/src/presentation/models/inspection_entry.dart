@@ -1,11 +1,16 @@
+import 'dart:convert';
+
 import 'package:echo_inspector_core/echo_inspector_core.dart';
 
 /// An HTTP exchange or a single stream and console event in the inspector.
 final class InspectionEntry {
-  const InspectionEntry(this.event, {this.request});
+  InspectionEntry(this.event, {this.request});
 
   final NetworkEvent event;
   final NetworkEvent? request;
+
+  /// The application event name in a captured WebSocket message, if present.
+  late final String? socketEventName = _socketEventName(event);
 
   bool get isHttp => event.isHttpExchange;
   bool get pending => isHttp && event.phase == NetworkPhase.request;
@@ -48,6 +53,34 @@ final class InspectionEntry {
     'http' || 'ws' => false,
     _ => null,
   };
+}
+
+String? _socketEventName(NetworkEvent event) {
+  final payload = event.payload;
+  if (event.protocol != NetworkProtocol.webSocket ||
+      (event.phase != NetworkPhase.sent &&
+          event.phase != NetworkPhase.received) ||
+      payload == null ||
+      !payload.trimLeft().startsWith('{')) {
+    return null;
+  }
+
+  // Use the retained preview so names follow the same redaction and limits.
+  try {
+    final decoded = jsonDecode(payload);
+    if (decoded is! Map<String, dynamic>) return null;
+    for (final key in const ['event', 'type', 'action']) {
+      final value = decoded[key];
+      if (value is! String) continue;
+      final name = value.trim();
+      if (name.isNotEmpty && name != '[REDACTED]' && name != '[Truncated]') {
+        return name;
+      }
+    }
+  } on FormatException {
+    return null;
+  }
+  return null;
 }
 
 String? capturedHeader(NetworkEvent? event, String name) {

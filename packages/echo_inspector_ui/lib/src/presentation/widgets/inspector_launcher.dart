@@ -5,10 +5,14 @@ class InspectorLauncher extends StatelessWidget {
     super.key,
     required this.total,
     required this.onTap,
+    required this.onLongPress,
   });
+
+  static const diameter = 36.0;
 
   final int total;
   final VoidCallback onTap;
+  final VoidCallback onLongPress;
 
   @override
   Widget build(BuildContext context) {
@@ -16,10 +20,12 @@ class InspectorLauncher extends StatelessWidget {
     final colors = theme.colorScheme;
     return Semantics(
       label: 'Open ECHO Inspector',
-      value: '$total HTTP calls',
+      value: '$total ${total == 1 ? 'entry' : 'entries'}',
       button: true,
       liveRegion: true,
       onTap: onTap,
+      onLongPress: onLongPress,
+      hint: 'Hold for inspector shortcuts',
       excludeSemantics: true,
       child: Material(
         color: colors.primaryContainer,
@@ -29,8 +35,9 @@ class InspectorLauncher extends StatelessWidget {
         child: InkWell(
           key: const ValueKey('echo-inspector-launcher'),
           onTap: onTap,
+          onLongPress: onLongPress,
           child: SizedBox.square(
-            dimension: 36,
+            dimension: diameter,
             child: Center(
               child: Padding(
                 padding: const EdgeInsets.all(6),

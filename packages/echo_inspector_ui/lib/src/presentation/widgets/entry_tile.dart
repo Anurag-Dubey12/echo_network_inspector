@@ -38,6 +38,13 @@ class EntryTile extends StatelessWidget {
     final colors = theme.colorScheme;
     final accent = entryAccent(context, entry);
     final event = entry.event;
+    final eventName = entry.socketEventName;
+    final title = switch (eventName) {
+      final name? => '${phaseLabel(event.phase)} · $name',
+      _ when entry.isHttp && entry.path.isNotEmpty =>
+        '${event.label}  ${entry.path}',
+      _ => '${event.label} · ${phaseLabel(event.phase)}',
+    };
     final sent = capturedBodySize(entry.sent);
     final received = capturedBodySize(entry.result);
     final secondary = theme.textTheme.bodySmall?.copyWith(
@@ -54,9 +61,7 @@ class EntryTile extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    entry.isHttp && entry.path.isNotEmpty
-                        ? '${event.label}  ${entry.path}'
-                        : '${event.label} · ${phaseLabel(event.phase)}',
+                    title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.titleSmall?.copyWith(
@@ -108,13 +113,13 @@ class EntryTile extends StatelessWidget {
                       Text(eventTime(entry.start), style: secondary),
                       if (event.protocol != NetworkProtocol.http ||
                           event.source == NetworkSource.webView)
-                        Text(
-                          event.source == NetworkSource.webView &&
-                                  event.protocol == NetworkProtocol.http
-                              ? 'WebView'
-                              : event.protocol.displayName,
-                          style: secondary,
-                        ),
+                        Text(switch ((event.source, event.protocol)) {
+                          (NetworkSource.webView, NetworkProtocol.http) =>
+                            'WebView',
+                          (NetworkSource.webView, NetworkProtocol.webSocket) =>
+                            'WebView · WebSocket',
+                          _ => event.protocol.displayName,
+                        }, style: secondary),
                       if (entry.duration case final duration?)
                         Text(durationLabel(duration), style: secondary),
                       if (sent != null || received != null)

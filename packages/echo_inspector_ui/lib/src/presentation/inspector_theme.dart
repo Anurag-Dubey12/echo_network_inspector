@@ -13,6 +13,14 @@ ThemeData inspectorTheme() {
   return ThemeData(
     colorScheme: colors,
     scaffoldBackgroundColor: const Color(0xff101517),
+    popupMenuTheme: PopupMenuThemeData(
+      color: colors.surfaceContainerHigh,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: colors.outlineVariant),
+      ),
+    ),
     appBarTheme: AppBarTheme(
       backgroundColor: const Color(0xff101517),
       foregroundColor: colors.onSurface,

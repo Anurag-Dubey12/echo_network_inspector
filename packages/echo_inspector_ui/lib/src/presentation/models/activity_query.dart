@@ -17,6 +17,7 @@ bool Function(InspectionEntry) compileActivityQuery(String input) {
       'status' => matchesStatus(entry, value),
       'method' => entry.isHttp && event.label.toLowerCase() == value,
       'phase' => event.phase.name.toLowerCase() == value,
+      'event' => entry.socketEventName?.toLowerCase().contains(value) ?? false,
       'host' => entry.origin.toLowerCase().contains(value),
       'path' => entry.path.toLowerCase().contains(value),
       'trace' => (entry.trace?.label.toLowerCase() ?? '').contains(value),
@@ -26,6 +27,7 @@ bool Function(InspectionEntry) compileActivityQuery(String input) {
             event.protocol.displayName.toLowerCase() == value,
       _ => [
         event.label,
+        entry.socketEventName,
         phaseLabel(event.phase),
         event.url,
         event.statusCode,

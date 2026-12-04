@@ -167,10 +167,42 @@ class InspectorWebViewBridge {
       details: phase == NetworkPhase.closed && closeCode is int
           ? 'Code $closeCode'
           : null,
-      payload: phase == NetworkPhase.request
-          ? httpRequestPreview(payload, protocol, inspector.maxPayloadBytes)
-          : payload,
+      payload: switch (phase) {
+        NetworkPhase.request => httpRequestPreview(
+          payload,
+          protocol,
+          inspector.maxPayloadBytes,
+        ),
+        NetworkPhase.console => _consolePayload(payload),
+        _ => payload,
+      },
     );
+  }
+
+  Object? _consolePayload(Object? payload) {
+    if (!inspector.capturePayloads) return null;
+    if (payload is! List || payload.isEmpty) return payload;
+
+    // Decode JSON-string arguments before storing the list so the shared
+    // sanitizer can redact keys inside console.log(JSON.stringify(data)).
+    return [
+      for (final argument in payload.take(16)) _consoleArgument(argument),
+    ];
+  }
+
+  Object? _consoleArgument(Object? argument) {
+    if (argument is! String) return argument;
+    if (argument.length > inspector.maxPayloadBytes) {
+      return '[Capture limit exceeded]';
+    }
+    try {
+      final decoded = jsonDecode(argument);
+      if (decoded is Map || decoded is List) return decoded;
+    } on FormatException {
+      // The capture policy still controls unstructured console text.
+    }
+    if (inspector.capturePlainText || argument.trim().isEmpty) return argument;
+    return '[Console text omitted]';
   }
 
   String? _string(Map<String, dynamic> event, String key) {

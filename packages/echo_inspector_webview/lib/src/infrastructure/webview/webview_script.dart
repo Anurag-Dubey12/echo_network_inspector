@@ -25,6 +25,46 @@ const webViewCaptureScript = r'''
     return { omitted: 'Object payload' };
   }
 
+  function consolePreview(args) {
+    if (!capturePayloads || args.length === 0) return null;
+    let remaining = limit;
+
+    // Copy bounded data properties without invoking getters on page objects.
+    function copy(value, depth) {
+      if (remaining-- <= 0) return null;
+      if (typeof value === 'string') {
+        if (value.length > remaining) return {omitted: 'Capture limit exceeded'};
+        remaining -= value.length;
+        return value;
+      }
+      if (typeof value === 'number' || typeof value === 'boolean') return value;
+      if (value == null) return null;
+      if (typeof value !== 'object') return {omitted: typeof value};
+      if (depth >= 4) return {omitted: 'Nested value'};
+
+      if (Array.isArray(value)) {
+        const items = [];
+        for (let i = 0; i < Math.min(value.length, 32) && remaining > 0; i++) {
+          const property = Object.getOwnPropertyDescriptor(value, i);
+          items.push(property && 'value' in property ? copy(property.value, depth + 1) : null);
+        }
+        return items;
+      }
+      const fields = Object.create(null);
+      let count = 0;
+      for (const key in value) {
+        if (count++ >= 32 || remaining <= 0) break;
+        const property = Object.getOwnPropertyDescriptor(value, key);
+        if (!property || !('value' in property) || key.length > remaining) continue;
+        remaining -= key.length;
+        fields[key] = copy(property.value, depth + 1);
+      }
+      return fields;
+    }
+
+    return args.slice(0, 16).map(value => copy(value, 0));
+  }
+
   function emit(event) {
     try {
       event.page = clipped(location.href, 2048);
@@ -284,8 +324,12 @@ const webViewCaptureScript = r'''
     if (typeof original !== 'function') continue;
     console[level] = function (...args) {
       const result = Reflect.apply(original, this, args);
-      emit({id: id(), kind: 'console', phase: 'console', label: level,
-        payload: preview(args[0])});
+      try {
+        emit({id: id(), kind: 'console', phase: 'console', label: level,
+          payload: consolePreview(args)});
+      } catch (_) {
+        // An exotic page object must not break the original console call.
+      }
       return result;
     };
   }

@@ -10,15 +10,6 @@
       "flutterMode": "debug"
     },
     {
-      "name": "Echo sample · Alice notifications",
-      "type": "dart",
-      "request": "launch",
-      "cwd": "${workspaceFolder}/example",
-      "program": "${workspaceFolder}/example/lib/main.dart",
-      "toolArgs": ["--dart-define=ALICE_NOTIFICATIONS=true"],
-      "flutterMode": "debug"
-    },
-    {
       "name": "Echo sample · Chrome",
       "type": "dart",
       "request": "launch",

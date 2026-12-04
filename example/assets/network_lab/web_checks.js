@@ -1,27 +1,3 @@
-/// Self-contained WebView page backed by the loopback demo fixture.
-const liveWebPage = r'''
-<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light dark">
-<title>WebView traffic</title>
-<style>
-body { margin: 0 auto; max-width: 40rem; padding: 1.5rem; font: 1rem system-ui; }
-h1 { font-size: 1.4rem; }
-button { font: inherit; padding: .65rem 1rem; }
-li { margin: .6rem 0; }
-</style>
-</head>
-<body>
-<h1>WebView network lab</h1>
-<p>Run mock sign-in, authorization, and browser network checks. All credentials are dummy values sent to this demo server.</p>
-<button id="run" disabled>Run page checks</button>
-<ul id="result" aria-live="polite"></ul>
-<script>
-const endpoint = new URL('/ws', location.href);
-endpoint.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
 const button = document.getElementById('run');
 const output = document.getElementById('result');
 
@@ -35,32 +11,6 @@ function sendXHR(path, headers = {}) {
     xhr.onerror = () => reject(Error('network error'));
     xhr.ontimeout = () => reject(Error('timed out'));
     xhr.send();
-  });
-}
-
-function sendSocket() {
-  return new Promise((resolve, reject) => {
-    const message = JSON.stringify({event: 'echo.webview', value: 42, token: 'demo-access-token'});
-    const socket = new WebSocket(endpoint);
-    const timer = setTimeout(() => {
-      socket.close();
-      reject(Error('timed out'));
-    }, 10000);
-    socket.onopen = () => socket.send(message);
-    socket.onmessage = (event) => {
-      if (event.data !== message) return;
-      clearTimeout(timer);
-      resolve('echo received');
-      socket.close(1000);
-    };
-    socket.onerror = () => {
-      clearTimeout(timer);
-      reject(Error('connection failed'));
-    };
-    socket.onclose = () => {
-      clearTimeout(timer);
-      reject(Error('closed before the echo'));
-    };
   });
 }
 
@@ -145,12 +95,20 @@ button.onclick = async () => {
       const result = await fetchCheck('/events');
       return (await result.text()).split('event:').length - 1 + ' events';
     });
-    await run('WebSocket', sendSocket);
   } finally {
     button.disabled = false;
   }
 };
-</script>
-</body>
-</html>
-''';
+
+function enableDemoChecks() {
+  for (const control of document.querySelectorAll('[data-demo-check]')) {
+    control.disabled = false;
+  }
+}
+
+// The embedded page waits for the capture bridge before enabling requests.
+if (new URLSearchParams(location.search).has('embedded')) {
+  document.addEventListener('echo-demo-ready', enableDemoChecks, {once: true});
+} else {
+  enableDemoChecks();
+}

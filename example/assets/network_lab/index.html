@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Demo orders</title>
+<style>
+body { margin: 0 auto; max-width: 40rem; padding: 1.5rem; font: 1rem system-ui; }
+h1 { font-size: 1.8rem; margin-block: .4rem; }
+h2 { font-size: 1.15rem; }
+header { border-bottom: 1px solid GrayText; padding-bottom: 1rem; }
+.brand { color: #248978; font-size: .9rem; font-weight: 700; }
+form label { display: block; margin-top: .75rem; }
+button.primary { background: #16695a; color: white; border: 0; border-radius: .4rem; }
+#account-status { min-height: 1.4rem; }
+#orders { padding-inline-start: 1.4rem; }
+button { font: inherit; padding: .65rem 1rem; }
+li { margin: .6rem 0; overflow-wrap: anywhere; }
+section { margin: 1.5rem 0; padding-block: 1rem; border-top: 1px solid GrayText; }
+input { font: inherit; padding: .55rem; width: min(100%, 18rem); box-sizing: border-box; }
+.controls { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: .75rem; }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">ECHO SAMPLE STORE</span>
+  <h1>Orders and account</h1>
+  <p>Use the prefilled demo credentials to see account traffic, token refresh, and order activity in ECHO.</p>
+</header>
+<section aria-labelledby="account-title">
+  <h2 id="account-title">Account</h2>
+  <form id="demo-login" autocomplete="off">
+    <label for="username">Username</label>
+    <input id="username" name="username" value="demo" readonly>
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" value="demo-password" readonly>
+    <div class="controls">
+      <button id="sign-in" class="primary" data-demo-check disabled>Sign in</button>
+    </div>
+  </form>
+  <div id="dashboard" hidden>
+    <p id="profile"></p>
+    <div class="controls">
+      <button id="load-orders" class="primary">Load orders</button>
+      <button id="refresh-session">Refresh session</button>
+      <button id="expire-session">Try expired token</button>
+      <button id="sign-out">Sign out</button>
+    </div>
+    <ul id="orders"></ul>
+  </div>
+  <p id="account-status" role="status"></p>
+</section>
+<section aria-labelledby="socket-title">
+  <h2 id="socket-title">Named WebSocket events</h2>
+  <label for="event-name">Event name</label>
+  <input id="event-name" maxlength="64" placeholder="order.updated">
+  <div class="controls">
+    <button id="send-event" data-demo-check disabled>Send event</button>
+    <button id="random-events" data-demo-check disabled>Send random events</button>
+  </div>
+  <ul id="socket-result" aria-live="polite"></ul>
+</section>
+<section aria-labelledby="web-title">
+  <h2 id="web-title">HTTP and console checks</h2>
+  <button id="run" data-demo-check disabled>Run page checks</button>
+  <ul id="result" aria-live="polite"></ul>
+</section>
+<script src="/account_demo.js" defer></script>
+<script src="/socket_demo.js" defer></script>
+<script src="/web_checks.js" defer></script>
+</body>
+</html>

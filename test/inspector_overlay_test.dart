@@ -3,109 +3,224 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('floating launcher counts calls and opens the inspector', (
-    tester,
-  ) async {
-    final inspector = EchoNetworkInspector();
-    addTearDown(inspector.dispose);
-    final navigatorKey = GlobalKey<NavigatorState>();
-    final launcher = find.byKey(const ValueKey('echo-inspector-launcher'));
-    Finder count(int total) =>
-        find.descendant(of: launcher, matching: find.text('$total'));
+  testWidgets(
+    'long press opens Statistics and can clear traffic with confirmation',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 780);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(
-      MaterialApp(
-        navigatorKey: navigatorKey,
-        builder: (_, child) => EchoInspectorOverlay(
-          inspector: inspector,
+      final inspector = EchoNetworkInspector();
+      addTearDown(inspector.dispose);
+      final navigatorKey = GlobalKey<NavigatorState>();
+      final launcher = find.byKey(const ValueKey('echo-inspector-launcher'));
+      inspector.record(
+        session: inspector.newSession(),
+        source: NetworkSource.http,
+        phase: NetworkPhase.response,
+        label: 'GET',
+        statusCode: 200,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
           navigatorKey: navigatorKey,
-          child: child!,
+          builder: (_, child) => EchoInspectorOverlay(
+            inspector: inspector,
+            navigatorKey: navigatorKey,
+            child: child!,
+          ),
+          home: const Scaffold(body: Text('Sample')),
         ),
-        home: const Scaffold(body: Text('Sample')),
-      ),
-    );
-    expect(count(0), findsOneWidget);
+      );
 
-    final call = inspector.newSession();
-    inspector.record(
-      session: call,
-      source: NetworkSource.http,
-      phase: NetworkPhase.request,
-      label: 'GET',
-    );
-    await tester.pump();
-    expect(count(1), findsOneWidget);
+      Future<void> holdLauncher() async {
+        await tester.longPress(launcher);
+        await tester.pumpAndSettle();
+      }
 
-    inspector.record(
-      session: call,
-      source: NetworkSource.http,
-      phase: NetworkPhase.response,
-      label: 'GET',
-      statusCode: 200,
-    );
-    inspector.record(
-      session: inspector.newSession(),
-      source: NetworkSource.webSocket,
-      phase: NetworkPhase.received,
-      label: 'Socket',
-    );
-    await tester.pumpAndSettle();
-    expect(count(1), findsOneWidget);
-    expect(
-      find.descendant(of: launcher, matching: find.byType(Icon)),
-      findsNothing,
-    );
-    expect(tester.getSize(launcher), const Size(36, 36));
+      final statistics = find.byTooltip('Statistics');
+      final clear = find.byTooltip('Clear traffic').hitTestable();
+      final close = find.byTooltip('Close shortcuts');
+      final anchor = tester.getCenter(launcher);
+      await holdLauncher();
+      expect(tester.getCenter(close), anchor);
+      expect(tester.getCenter(statistics).dy, lessThan(anchor.dy));
+      expect(tester.getCenter(clear).dx, lessThan(anchor.dx));
 
-    final webCall = inspector.newSession();
-    inspector.record(
-      session: webCall,
-      source: NetworkSource.webView,
-      protocol: NetworkProtocol.http,
-      phase: NetworkPhase.request,
-      label: 'POST',
-    );
-    await tester.pump();
-    await tester.pump();
-    expect(count(2), findsOneWidget);
-    inspector.record(
-      session: webCall,
-      source: NetworkSource.webView,
-      protocol: NetworkProtocol.http,
-      phase: NetworkPhase.response,
-      label: 'POST',
-      statusCode: 500,
-    );
-    await tester.pumpAndSettle();
+      await tester.tap(close);
+      await tester.pumpAndSettle();
+      expect(statistics, findsNothing);
+      expect(tester.getCenter(launcher), anchor);
 
-    final initialPosition = tester.getCenter(launcher);
-    await tester.drag(launcher, const Offset(-160, -100));
-    await tester.pump();
-    final draggedPosition = tester.getCenter(launcher);
-    expect(draggedPosition.dx, lessThan(initialPosition.dx));
-    expect(draggedPosition.dy, lessThan(initialPosition.dy));
+      await tester.drag(launcher, const Offset(-600, -900));
+      await tester.pumpAndSettle();
+      final moved = tester.getCenter(launcher);
+      await holdLauncher();
+      expect(tester.getCenter(close), moved);
+      expect(tester.getCenter(statistics).dy, greaterThan(moved.dy));
+      expect(tester.getCenter(clear).dx, greaterThan(moved.dx));
+      await tester.tap(statistics);
+      await tester.pumpAndSettle();
+      expect(find.text('HTTP calls'), findsOneWidget);
 
-    await tester.tap(launcher);
-    await tester.pumpAndSettle();
-    expect(find.text('ECHO Inspector'), findsOneWidget);
-    expect(launcher, findsOneWidget);
-    expect(tester.getCenter(launcher), draggedPosition);
+      await tester.ensureVisible(find.text('Traffic'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Traffic'));
+      await tester.pumpAndSettle();
+      expect(find.text('GET · Response'), findsOneWidget);
+      await holdLauncher();
+      await tester.tap(statistics);
+      await tester.pumpAndSettle();
+      expect(find.text('HTTP calls'), findsOneWidget);
 
-    await tester.tap(find.text('GET · Response'));
-    await tester.pumpAndSettle();
-    expect(find.text('Overview'), findsOneWidget);
-    expect(launcher, findsOneWidget);
+      await tester.tap(find.byTooltip('Search syntax'));
+      await tester.pumpAndSettle();
+      expect(find.text('Search filters'), findsOneWidget);
+      expect(find.text('event:order.updated phase:received'), findsOneWidget);
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
 
-    await tester.tap(launcher);
-    await tester.pumpAndSettle();
-    expect(find.text('ECHO Inspector'), findsOneWidget);
+      await holdLauncher();
+      await tester.tap(clear);
+      await tester.pumpAndSettle();
+      expect(find.text('Clear captured traffic?'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(inspector.events, hasLength(1));
 
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-    expect(count(2), findsOneWidget);
+      await holdLauncher();
+      await tester.tap(clear);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Clear all'));
+      await tester.pumpAndSettle();
+      expect(inspector.events, isEmpty);
+      expect(find.text('No network activity captured'), findsOneWidget);
+    },
+  );
 
-    inspector.clear();
-    await tester.pumpAndSettle();
-    expect(count(0), findsOneWidget);
-  });
+  testWidgets(
+    'floating launcher counts retained traffic and opens the inspector',
+    (tester) async {
+      final inspector = EchoNetworkInspector();
+      addTearDown(inspector.dispose);
+      final navigatorKey = GlobalKey<NavigatorState>();
+      final launcher = find.byKey(const ValueKey('echo-inspector-launcher'));
+      Finder count(int total) =>
+          find.descendant(of: launcher, matching: find.text('$total'));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: navigatorKey,
+          builder: (_, child) => EchoInspectorOverlay(
+            inspector: inspector,
+            navigatorKey: navigatorKey,
+            child: child!,
+          ),
+          home: const Scaffold(body: Text('Sample')),
+        ),
+      );
+      expect(count(0), findsOneWidget);
+
+      final call = inspector.newSession();
+      inspector.record(
+        session: call,
+        source: NetworkSource.http,
+        phase: NetworkPhase.request,
+        label: 'GET',
+      );
+      await tester.pump();
+      expect(count(1), findsOneWidget);
+
+      inspector.record(
+        session: call,
+        source: NetworkSource.http,
+        phase: NetworkPhase.response,
+        label: 'GET',
+        statusCode: 200,
+      );
+      inspector.record(
+        session: inspector.newSession(),
+        source: NetworkSource.webSocket,
+        phase: NetworkPhase.received,
+        label: 'Socket',
+      );
+      await tester.pumpAndSettle();
+      expect(count(2), findsOneWidget);
+      expect(
+        find.descendant(of: launcher, matching: find.byType(Icon)),
+        findsNothing,
+      );
+      expect(tester.getSize(launcher), const Size(36, 36));
+
+      final webCall = inspector.newSession();
+      inspector.record(
+        session: webCall,
+        source: NetworkSource.webView,
+        protocol: NetworkProtocol.http,
+        phase: NetworkPhase.request,
+        label: 'POST',
+      );
+      await tester.pumpAndSettle();
+      expect(count(3), findsOneWidget);
+      inspector.record(
+        session: webCall,
+        source: NetworkSource.webView,
+        protocol: NetworkProtocol.http,
+        phase: NetworkPhase.response,
+        label: 'POST',
+        statusCode: 500,
+      );
+      await tester.pumpAndSettle();
+      expect(count(3), findsOneWidget);
+
+      inspector.record(
+        session: inspector.newSession(),
+        source: NetworkSource.webView,
+        protocol: NetworkProtocol.webSocket,
+        phase: NetworkPhase.sent,
+        label: 'WebSocket',
+        payload: {'event': 'order.updated'},
+      );
+      inspector.record(
+        session: inspector.newSession(),
+        source: NetworkSource.webView,
+        phase: NetworkPhase.console,
+        label: 'Info',
+      );
+      await tester.pumpAndSettle();
+      expect(count(5), findsOneWidget);
+
+      final initialPosition = tester.getCenter(launcher);
+      await tester.drag(launcher, const Offset(-160, -100));
+      await tester.pump();
+      final draggedPosition = tester.getCenter(launcher);
+      expect(draggedPosition.dx, lessThan(initialPosition.dx));
+      expect(draggedPosition.dy, lessThan(initialPosition.dy));
+
+      await tester.tap(launcher);
+      await tester.pumpAndSettle();
+      expect(find.text('ECHO Inspector'), findsOneWidget);
+      expect(launcher, findsOneWidget);
+      expect(tester.getCenter(launcher), draggedPosition);
+
+      await tester.tap(find.text('GET · Response'));
+      await tester.pumpAndSettle();
+      expect(find.text('Overview'), findsOneWidget);
+      expect(launcher, findsOneWidget);
+
+      await tester.tap(launcher);
+      await tester.pumpAndSettle();
+      expect(find.text('ECHO Inspector'), findsOneWidget);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(count(5), findsOneWidget);
+
+      inspector.clear();
+      await tester.pumpAndSettle();
+      expect(count(0), findsOneWidget);
+    },
+  );
 }

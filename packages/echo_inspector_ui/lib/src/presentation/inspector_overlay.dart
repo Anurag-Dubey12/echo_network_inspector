@@ -1,15 +1,22 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'package:echo_inspector_core/echo_inspector_core.dart';
-import 'inspector_view.dart';
+import 'dialogs/clear_traffic_dialog.dart';
+import 'enums/inspector_panel.dart';
+import 'enums/launcher_action.dart';
+import 'inspector_workspace.dart';
 import 'models/inspection_entry.dart';
 import 'widgets/inspector_launcher.dart';
+import 'widgets/launcher_actions.dart';
 
-/// Places a draggable live HTTP counter over every route of a MaterialApp.
+/// Places a draggable live traffic counter over every route of a MaterialApp.
 ///
 /// Install this in [MaterialApp.builder] and pass the app's [NavigatorState]
-/// key. Counts represent retained HTTP exchanges, including GraphQL and WebView
-/// HTTP calls. Socket messages do not increase the count.
+/// key. The total matches the unfiltered Traffic list. An HTTP exchange counts
+/// once, and each socket or WebView event outside an HTTP exchange counts once.
+/// Hold the counter to open Statistics or clear the capture.
 class EchoInspectorOverlay extends StatefulWidget {
   const EchoInspectorOverlay({
     super.key,
@@ -25,7 +32,7 @@ class EchoInspectorOverlay extends StatefulWidget {
   final Widget child;
   final AlignmentDirectional alignment;
 
-  /// Whether the launcher is visible before the first HTTP call.
+  /// Whether the launcher is visible before any traffic is captured.
   final bool showWhenEmpty;
 
   @override
@@ -35,20 +42,68 @@ class EchoInspectorOverlay extends StatefulWidget {
 class _EchoInspectorOverlayState extends State<EchoInspectorOverlay> {
   MaterialPageRoute<void>? _inspectorRoute;
   Alignment? _dragPosition;
+  final _selectedPanel = ValueNotifier(InspectorPanel.traffic);
+  bool _showingActions = false;
 
-  Future<void> _open() async {
+  @override
+  void dispose() {
+    _selectedPanel.dispose();
+    super.dispose();
+  }
+
+  Future<void> _open({InspectorPanel? panel}) async {
     final navigator = widget.navigatorKey.currentState;
     if (navigator == null) return;
     if (_inspectorRoute case final active? when active.isActive) {
       navigator.popUntil((route) => identical(route, active));
+      if (panel != null) _selectedPanel.value = panel;
       return;
     }
+    _selectedPanel.value = panel ?? InspectorPanel.traffic;
     final route = MaterialPageRoute<void>(
-      builder: (_) => EchoNetworkInspectorView(inspector: widget.inspector),
+      builder: (_) => InspectorWorkspace.live(
+        widget.inspector,
+        selectedPanel: _selectedPanel,
+      ),
     );
     _inspectorRoute = route;
     await navigator.push(route);
     if (identical(_inspectorRoute, route)) _inspectorRoute = null;
+  }
+
+  Future<void> _showActions(Alignment alignment) async {
+    if (_showingActions) return;
+    final menuContext = widget.navigatorKey.currentState?.overlay?.context;
+    if (menuContext == null) return;
+    final inspector = widget.inspector;
+    setState(() => _showingActions = true);
+    try {
+      final action = await showLauncherActions(
+        menuContext,
+        alignment,
+        hasTraffic: inspector.events.isNotEmpty,
+      );
+      if (!mounted ||
+          !menuContext.mounted ||
+          !identical(inspector, widget.inspector)) {
+        return;
+      }
+
+      switch (action) {
+        case LauncherAction.statistics:
+          unawaited(_open(panel: InspectorPanel.statistics));
+        case LauncherAction.clear:
+          if (await showClearTrafficDialog(menuContext) &&
+              mounted &&
+              identical(inspector, widget.inspector)) {
+            inspector.clear();
+          }
+        case null:
+          break;
+      }
+    } finally {
+      if (mounted) setState(() => _showingActions = false);
+    }
   }
 
   void _move(Alignment position, Offset delta, Size travel) {
@@ -78,10 +133,10 @@ class _EchoInspectorOverlayState extends State<EchoInspectorOverlay> {
             listenable: widget.inspector,
             builder: (context, _) {
               final inspector = widget.inspector;
-              if (!inspector.isCapturing) return const SizedBox.shrink();
-              final total = buildInspectionEntries(
-                inspector.events,
-              ).where((entry) => entry.isHttp).length;
+              if (!inspector.isCapturing || _showingActions) {
+                return const SizedBox.shrink();
+              }
+              final total = buildInspectionEntries(inspector.events).length;
               if (total == 0 && !widget.showWhenEmpty) {
                 return const SizedBox.shrink();
               }
@@ -105,7 +160,12 @@ class _EchoInspectorOverlayState extends State<EchoInspectorOverlay> {
                             ),
                           );
                         },
-                        child: InspectorLauncher(total: total, onTap: _open),
+                        child: InspectorLauncher(
+                          total: total,
+                          onTap: _open,
+                          onLongPress: () =>
+                              _showActions(_dragPosition ?? position),
+                        ),
                       ),
                     ),
                   );
