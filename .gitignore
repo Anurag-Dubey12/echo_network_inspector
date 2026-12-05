@@ -22,7 +22,9 @@ migrate_working_dir/
 #.vscode/
 
 # Flutter/Dart/Pub related
-# The workspace lockfile pins dependencies for the runnable example.
+# Package resolution is local to each SDK and checkout.
+pubspec_overrides.yaml
+pubspec.lock
 **/doc/api/
 .dart_tool/
 .flutter-plugins-dependencies

@@ -11,12 +11,16 @@ void main() {
 
     expect(find.text('Dio POST'), findsOneWidget);
     expect(find.text('Dio 404'), findsOneWidget);
-    expect(find.text('Live socket'), findsOneWidget);
+    expect(find.text('Run checkout'), findsOneWidget);
     expect(find.text('Run HTTP'), findsOneWidget);
     await tester.tap(find.text('HTTP requests'));
     await tester.pumpAndSettle();
     expect(find.text('package:http GET'), findsOneWidget);
     expect(find.text('package:http GET 404'), findsOneWidget);
+    await tester.tap(find.text('HTTP requests'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Live socket'), 180);
+    expect(find.text('Live socket'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('echo-inspector-launcher')));
     await tester.pumpAndSettle();
     expect(find.text('No network activity captured'), findsOneWidget);

@@ -94,6 +94,24 @@ class DemoNetwork {
     return '${response.statusCode} · item #${data['id'] ?? data['orderId']}';
   }
 
+  /// Reads the cart and submits a simulated order over the same Dio client.
+  Future<String> checkout() async {
+    final cartUrl = fixture?.resolve('/orders') ?? _rest.resolve('/posts/1');
+    final orderUrl = fixture?.resolve('/orders') ?? _rest.resolve('/posts');
+
+    await _dio.getUri<Object?>(cartUrl);
+    final response = await _dio.postUri<Object?>(
+      orderUrl,
+      data: {
+        'items': [
+          {'sku': 'ECHO-DEMO', 'quantity': 1},
+        ],
+        'token': 'demo-checkout-token',
+      },
+    );
+    return 'Cart loaded · HTTP ${response.statusCode} order';
+  }
+
   Future<String> createPost() async {
     final url = fixture?.resolve('/orders') ?? _rest.resolve('/posts');
     final response = await _dio.postUri<Map<String, dynamic>>(

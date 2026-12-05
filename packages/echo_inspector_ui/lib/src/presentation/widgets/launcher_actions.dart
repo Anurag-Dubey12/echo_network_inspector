@@ -10,20 +10,21 @@ Future<LauncherAction?> showLauncherActions(
   BuildContext context,
   Alignment alignment, {
   required bool hasTraffic,
-}) => showGeneralDialog<LauncherAction>(
-  context: context,
-  useRootNavigator: false,
-  barrierDismissible: true,
-  barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
-  barrierColor: Colors.transparent,
-  transitionDuration: const Duration(milliseconds: 150),
-  transitionBuilder: (_, animation, _, child) =>
-      FadeTransition(opacity: animation, child: child),
-  pageBuilder: (context, _, _) => Theme(
-    data: inspectorTheme(),
-    child: LauncherActions(alignment: alignment, hasTraffic: hasTraffic),
-  ),
-);
+}) =>
+    showGeneralDialog<LauncherAction>(
+      context: context,
+      useRootNavigator: false,
+      barrierDismissible: true,
+      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+      barrierColor: Colors.transparent,
+      transitionDuration: const Duration(milliseconds: 150),
+      transitionBuilder: (context, animation, secondaryAnimation, child) =>
+          FadeTransition(opacity: animation, child: child),
+      pageBuilder: (context, animation, secondaryAnimation) => Theme(
+        data: inspectorTheme(),
+        child: LauncherActions(alignment: alignment, hasTraffic: hasTraffic),
+      ),
+    );
 
 /// Positions two icon shortcuts inward from the draggable counter.
 class LauncherActions extends StatelessWidget {
@@ -53,8 +54,7 @@ class LauncherActions extends StatelessWidget {
             math.max(0, size.width - InspectorLauncher.diameter),
             math.max(0, size.height - InspectorLauncher.diameter),
           );
-          final anchor =
-              alignment.alongSize(travel) +
+          final anchor = alignment.alongSize(travel) +
               const Offset(halfCounter, halfCounter);
           // When the bubble moves, place the actions toward the roomier edges.
           final across = anchor.dx >= size.width / 2 ? -_spacing : _spacing;
@@ -108,18 +108,19 @@ class LauncherActions extends StatelessWidget {
     required String label,
     required IconData icon,
     required VoidCallback? onPressed,
-  }) => Positioned.fromRect(
-    rect: Rect.fromCenter(center: center, width: size, height: size),
-    child: Material(
-      color: surface,
-      elevation: 4,
-      shape: const CircleBorder(),
-      child: IconButton(
-        tooltip: label,
-        onPressed: onPressed,
-        color: foreground,
-        icon: Icon(icon),
-      ),
-    ),
-  );
+  }) =>
+      Positioned.fromRect(
+        rect: Rect.fromCenter(center: center, width: size, height: size),
+        child: Material(
+          color: surface,
+          elevation: 4,
+          shape: const CircleBorder(),
+          child: IconButton(
+            tooltip: label,
+            onPressed: onPressed,
+            color: foreground,
+            icon: Icon(icon),
+          ),
+        ),
+      );
 }

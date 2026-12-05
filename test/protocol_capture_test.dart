@@ -148,7 +148,7 @@ void main() {
       final chunks = StreamController<List<int>>();
       final client = InspectorHttpClient(
         inspector,
-        MockClient.streaming((_, _) async {
+        MockClient.streaming((request, body) async {
           return http.StreamedResponse(
             chunks.stream,
             200,
@@ -168,8 +168,7 @@ void main() {
         'text/event-stream; charset=utf-8',
       );
       final bytes = response.stream.toBytes();
-      final body =
-          '\uFEFF: ${'x' * 256}\r\n'
+      final body = '\uFEFF: ${'x' * 256}\r\n'
           'event: order\r\ndata: {"token":"secret","id":42}\r\n\r\n';
       final encoded = utf8.encode(body);
       chunks.add(encoded.sublist(0, 2));
@@ -201,7 +200,7 @@ void main() {
         );
         final client = InspectorHttpClient(
           inspector,
-          MockClient.streaming((_, _) async {
+          MockClient.streaming((request, body) async {
             return http.StreamedResponse(source.stream, 200);
           }),
         );
@@ -238,7 +237,7 @@ void main() {
     final chunks = StreamController<List<int>>();
     final client = InspectorHttpClient(
       inspector,
-      MockClient.streaming((_, _) async {
+      MockClient.streaming((request, body) async {
         return http.StreamedResponse(
           chunks.stream,
           200,
@@ -315,9 +314,8 @@ void main() {
     await tester.pumpAndSettle();
 
     void expectMetric(String label, String value) {
-      final row = find
-          .ancestor(of: find.text(label), matching: find.byType(Row))
-          .first;
+      final row =
+          find.ancestor(of: find.text(label), matching: find.byType(Row)).first;
       expect(
         find.descendant(of: row, matching: find.text(value)),
         findsOneWidget,
@@ -445,7 +443,8 @@ void main() {
     expect(request.payload, isNot(contains('query FindOrder')));
   });
 
-  test('HTTP classifies GraphQL and strips inline document arguments', () async {
+  test('HTTP classifies GraphQL and strips inline document arguments',
+      () async {
     final inspector = EchoNetworkInspector();
     final client = InspectorHttpClient(
       inspector,
@@ -730,14 +729,14 @@ void main() {
       allowedOrigins: {'https://example.test'},
     );
     void emit(String id, String kind, String phase) => bridge.handleMessage(
-      jsonEncode({
-        'id': id,
-        'kind': kind,
-        'phase': phase,
-        'page': 'https://example.test/',
-        'label': kind,
-      }),
-    );
+          jsonEncode({
+            'id': id,
+            'kind': kind,
+            'phase': phase,
+            'page': 'https://example.test/',
+            'label': kind,
+          }),
+        );
     final trace = inspector.createTrace('Live order');
     inspector.runInTrace(trace, () => emit('socket-1', 'socket', 'connecting'));
     final session = inspector.events.last.session;
@@ -751,7 +750,8 @@ void main() {
     expect(inspector.events.last.session, session);
   });
 
-  testWidgets('GraphQL failures and partial results do not count as successes', (
+  testWidgets('GraphQL failures and partial results do not count as successes',
+      (
     tester,
   ) async {
     final inspector = EchoNetworkInspector(capturePayloads: false);
@@ -810,20 +810,21 @@ void main() {
       final second = inspector.createTrace('second checkout');
 
       Future<void> run(NetworkTrace trace) => inspector.runInTrace(
-        trace,
-        () async {
-          await Future<void>.delayed(Duration.zero);
-          final grpc = inspector.recorder(
-            protocol: NetworkProtocol.grpc,
-            label: 'Orders/Get',
+            trace,
+            () async {
+              await Future<void>.delayed(Duration.zero);
+              final grpc = inspector.recorder(
+                protocol: NetworkProtocol.grpc,
+                label: 'Orders/Get',
+              );
+              grpc.record(
+                NetworkPhase.sent,
+                payload: {'token': 'secret', 'orderId': 42},
+              );
+              grpc.record(NetworkPhase.received,
+                  payload: {'status': 'confirmed'});
+            },
           );
-          grpc.record(
-            NetworkPhase.sent,
-            payload: {'token': 'secret', 'orderId': 42},
-          );
-          grpc.record(NetworkPhase.received, payload: {'status': 'confirmed'});
-        },
-      );
       await Future.wait([run(first), run(second)]);
 
       final bridge = InspectorWebViewBridge(

@@ -8,7 +8,7 @@ Record WebSocket connection events and messages in both directions.
 flutter pub add echo_inspector_core echo_inspector_websocket
 ```
 
-Requires Dart 3.12 and Flutter 3.44 or newer.
+Requires Dart 3.5 and Flutter 3.24 or newer.
 
 ## Quick start
 
@@ -23,6 +23,6 @@ final socket = InspectorWebSocketChannel.connect(
 );
 ```
 
-Replace the URL with your WebSocket endpoint. Read from `socket.stream` and send through `socket.sink`. Close the sink when you finish. Use `InspectorWebSocketChannel` to wrap an existing channel.
+Replace the URL with your WebSocket endpoint. Read from `socket.stream` and send through `socket.sink`. Close the sink when you finish. Use `InspectorWebSocketChannel` to wrap an existing channel. JSON messages with an `event`, `type`, or `action` identifier are searchable even when `capturePayloads` is false.
 
 See the [ECHO Inspector guide](https://pub.dev/packages/echo_network_inspector) for more integrations and the sample app.

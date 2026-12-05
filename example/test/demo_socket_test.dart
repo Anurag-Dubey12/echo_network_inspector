@@ -17,7 +17,7 @@ void main() {
       addTearDown(fixture.close);
       final client = HttpClient();
       addTearDown(client.close);
-      final inspector = EchoNetworkInspector();
+      final inspector = EchoNetworkInspector(capturePayloads: false);
       addTearDown(inspector.dispose);
 
       for (final (path, marker) in [
@@ -28,7 +28,8 @@ void main() {
       ]) {
         final response = await (await client.getUrl(
           fixture.uri.resolve(path),
-        )).close();
+        ))
+            .close();
         expect(response.statusCode, HttpStatus.ok);
         expect(await utf8.decoder.bind(response).join(), contains(marker));
       }
@@ -39,10 +40,8 @@ void main() {
       );
       addTearDown(() => socket.sink.close());
       await socket.ready;
-      final replies = socket.stream
-          .take(3)
-          .toList()
-          .timeout(const Duration(seconds: 3));
+      final replies =
+          socket.stream.take(3).toList().timeout(const Duration(seconds: 3));
       for (final (id, event) in [
         (1, 'order.updated.42'),
         (2, 'chat.message_79'),
@@ -70,9 +69,15 @@ void main() {
           .toList();
       expect(sent, hasLength(2));
       expect(received, hasLength(3));
-      expect(sent.first.payload, contains('order.updated.42'));
-      expect(sent.first.payload, isNot(contains('demo-token')));
-      expect(received.last.payload, contains('server.chat.message_79'));
+      expect(sent.map((event) => event.socketEventName), [
+        'order.updated.42',
+        'chat.message_79',
+      ]);
+      expect(received.last.socketEventName, 'server.chat.message_79');
+      expect(
+        [...sent, ...received].map((event) => event.payload),
+        everyElement(isNull),
+      );
     }, _LocalHttpOverrides()),
   );
 

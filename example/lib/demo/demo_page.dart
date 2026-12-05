@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:echo_inspector_core/echo_inspector_core.dart';
+import 'package:echo_inspector_ui/echo_inspector_ui.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
@@ -38,8 +39,10 @@ class _DemoPageState extends State<DemoPage> {
   late final DemoNetwork _network;
   late final List<_Check> _httpChecks;
   late final List<_Check> _checks;
+  late final _Check _checkout;
   bool _running = false;
   NetworkTrace? _latestTrace;
+  NetworkTrace? _checkoutFlow;
 
   @override
   void initState() {
@@ -47,6 +50,7 @@ class _DemoPageState extends State<DemoPage> {
     final fixture = widget.fixture;
     _network = DemoNetwork(_inspector, fixture: fixture);
     final rest = fixture == null ? 'JSONPlaceholder' : 'Local fixture';
+    _checkout = (label: 'Dio checkout', service: rest, run: _network.checkout);
     _httpChecks = [
       (label: 'package:http GET', service: rest, run: _network.getPost),
       (
@@ -98,10 +102,14 @@ class _DemoPageState extends State<DemoPage> {
     super.dispose();
   }
 
-  Future<void> _run(List<_Check> checks) async {
-    final trace = _inspector.createTrace('Demo run');
+  Future<void> _run(List<_Check> checks, {NetworkTrace? checkoutFlow}) async {
+    final trace = checkoutFlow ?? _inspector.createTrace('Demo run');
     setState(() {
-      _latestTrace = trace;
+      if (checkoutFlow == null) {
+        _latestTrace = trace;
+      } else {
+        _checkoutFlow = checkoutFlow;
+      }
       _running = true;
     });
     for (final check in checks) {
@@ -193,6 +201,35 @@ class _DemoPageState extends State<DemoPage> {
                     for (final check in _httpChecks) _checkTile(check),
                   ],
                 ),
+                const Divider(height: 1),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(_checkout.label),
+                  subtitle: Text(_results[_checkout.label] ?? _checkout.service),
+                  trailing: TextButton(
+                    onPressed: _running
+                        ? null
+                        : () => _run(
+                            [_checkout],
+                            checkoutFlow: _inspector.createTrace('Checkout'),
+                          ),
+                    child: const Text('Run checkout'),
+                  ),
+                ),
+                if (_checkoutFlow case final flow?)
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextButton(
+                      onPressed: _running
+                          ? null
+                          : () => showEchoNetworkInspector(
+                              context,
+                              _inspector,
+                              flow: flow,
+                            ),
+                      child: const Text('Inspect checkout flow'),
+                    ),
+                  ),
                 const Divider(height: 1),
                 for (final check in _checks) ...[
                   _checkTile(check),

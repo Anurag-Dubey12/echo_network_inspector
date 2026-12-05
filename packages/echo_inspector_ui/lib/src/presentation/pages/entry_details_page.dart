@@ -12,6 +12,7 @@ import '../widgets/entry_details/entry_details_scroll.dart';
 import '../widgets/entry_details/no_body_preview.dart';
 import '../widgets/entry_tile.dart';
 import '../widgets/payload_browser.dart';
+import '../widgets/replay_call_button.dart';
 import '../widgets/share_capture_button.dart';
 
 class EntryDetailsPage extends StatelessWidget {
@@ -19,18 +20,19 @@ class EntryDetailsPage extends StatelessWidget {
     super.key,
     required this.entry,
     required this.sessionEvents,
+    this.inspector,
   });
 
   final InspectionEntry entry;
   final List<NetworkEvent> Function() sessionEvents;
+  final EchoNetworkInspector? inspector;
 
   @override
   Widget build(BuildContext context) {
     final event = entry.event;
     final showPayload = !entry.isHttp && _hasBody(event);
     return DefaultTabController(
-      length:
-          1 +
+      length: 1 +
           (entry.isHttp ? 2 : (showPayload ? 1 : 0)) +
           (entry.failed ? 1 : 0),
       child: Scaffold(
@@ -50,7 +52,7 @@ class EntryDetailsPage extends StatelessWidget {
                 String message;
                 try {
                   final json = encodeEchoTrace([
-                    ?entry.request,
+                    if (entry.request case final request?) request,
                     event,
                   ], pretty: true);
                   await Clipboard.setData(ClipboardData(text: json));
@@ -100,7 +102,7 @@ class EntryDetailsPage extends StatelessWidget {
                       statusColor: entryAccent(context, entry),
                       values: {
                         'Status': statusLabel(entry),
-                        'Details': ?event.details,
+                        if (event.details case final value?) 'Details': value,
                       },
                     ),
                   ],
@@ -114,7 +116,26 @@ class EntryDetailsPage extends StatelessWidget {
 
   List<Widget> _overview(BuildContext context) {
     final event = entry.event;
+    final request = entry.sent;
+    final liveInspector = inspector;
     return [
+      if (!entry.pending &&
+          request != null &&
+          liveInspector != null &&
+          liveInspector.prepareReplay(request) != null)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: ReplayCallButton(inspector: liveInspector, request: request),
+        ),
+      if (entry.trace != null)
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton.icon(
+            onPressed: () => Navigator.pop(context, TimelineSelection.flow),
+            icon: const Icon(Icons.filter_alt_outlined, size: 18),
+            label: const Text('View this flow'),
+          ),
+        ),
       EntryDetailsFields(
         statusColor: entryAccent(context, entry),
         values: {
@@ -124,7 +145,7 @@ class EntryDetailsPage extends StatelessWidget {
             if (entry.path.isNotEmpty) 'Path': entry.path,
             'Status': statusLabel(entry),
           },
-          'URL': ?event.url,
+          if (event.url case final value?) 'URL': value,
           'Started': _timestamp(entry.start),
           if (!entry.pending && entry.isHttp)
             'Finished': _timestamp(event.time),
@@ -135,11 +156,14 @@ class EntryDetailsPage extends StatelessWidget {
           if (event.streamElapsed case final duration?)
             'Stream lifetime': durationLabel(duration),
           if (entry.isHttp) ...{
-            'Sent': ?capturedBodySize(entry.sent),
-            'Received': ?capturedBodySize(entry.result),
+            if (capturedBodySize(entry.sent) case final value?) 'Sent': value,
+            if (capturedBodySize(entry.result) case final value?)
+              'Received': value,
           },
-          'Client': ?(entry.sent?.client ?? event.client),
+          if ((entry.sent?.client ?? event.client) case final value?)
+            'Client': value,
           'Protocol': event.protocol.displayName,
+          if (entry.trace case final flow?) 'Flow': flow.label,
           if (event.protocol == NetworkProtocol.graphQl && !entry.pending) ...{
             if (event.statusCode case final status?) 'HTTP status': '$status',
             'GraphQL outcome': graphQlOutcomeLabel(event.graphQlOutcome),
@@ -148,7 +172,7 @@ class EntryDetailsPage extends StatelessWidget {
             'Source': sourceLabel(event.source),
           if (entry.usesTls case final secure?)
             'Transport': secure ? 'Encrypted' : 'Unencrypted',
-          'Details': ?event.details,
+          if (event.details case final value?) 'Details': value,
         },
       ),
       if (!entry.isHttp && !_hasBody(event)) const NoBodyPreview(),
@@ -188,10 +212,11 @@ class EntryDetailsPage extends StatelessWidget {
           (event.phase == NetworkPhase.request ? 'Sent at' : 'Captured at'):
               _timestamp(event.time),
           if (event.statusCode case final status?) 'Status': '$status',
-          'Content type': ?capturedHeader(event, 'content-type'),
-          (event.bodyBytes == null ? 'Declared size' : 'Body size'):
-              ?capturedBodySize(event),
-          'Details': ?event.details,
+          if (capturedHeader(event, 'content-type') case final value?)
+            'Content type': value,
+          if (capturedBodySize(event) case final size?)
+            (event.bodyBytes == null ? 'Declared size' : 'Body size'): size,
+          if (event.details case final value?) 'Details': value,
         },
       ),
       if (event.phase == NetworkPhase.request &&

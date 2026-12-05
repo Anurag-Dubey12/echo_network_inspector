@@ -14,16 +14,14 @@ class InspectorDioInterceptor extends Interceptor {
   InspectorDioInterceptor(this.inspector);
 
   final EchoNetworkInspector inspector;
-  final _requests =
-      Expando<
-        ({
-          int session,
-          NetworkTrace? trace,
-          Stopwatch stopwatch,
-          NetworkProtocol? protocol,
-          Uri uri,
-        })
-      >();
+  final _requests = Expando<
+      ({
+        int session,
+        NetworkTrace? trace,
+        Stopwatch stopwatch,
+        NetworkProtocol? protocol,
+        Uri uri,
+      })>();
 
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
@@ -135,8 +133,8 @@ class InspectorDioInterceptor extends Interceptor {
     final data = response?.data;
     final sseHeadersElapsed =
         protocol == NetworkProtocol.serverSentEvents && data is ResponseBody
-        ? request.stopwatch.elapsed
-        : null;
+            ? request.stopwatch.elapsed
+            : null;
 
     void recordResult(
       NetworkPhase phase, {
@@ -150,10 +148,10 @@ class InspectorDioInterceptor extends Interceptor {
         trace: request.trace,
         source: NetworkSource.http,
         phase: phase,
+        requiresRetainedRequest: true,
         label: options.method,
         client: 'Dio',
-        bodyBytes:
-            streamedBytes ??
+        bodyBytes: streamedBytes ??
             (options.responseType == ResponseType.bytes && data is List<int>
                 ? data.length
                 : null),
@@ -163,23 +161,22 @@ class InspectorDioInterceptor extends Interceptor {
         headersElapsed: sseHeadersElapsed,
         streamElapsed:
             sseHeadersElapsed != null && phase != NetworkPhase.response
-            ? elapsed - sseHeadersElapsed
-            : null,
+                ? elapsed - sseHeadersElapsed
+                : null,
         headers: response?.headers.map ?? const {},
         details: details,
         protocol: protocol,
         payload: protocol == NetworkProtocol.grpcWeb
             ? null
             : data is ResponseBody
-            ? streamedPayload
-            : data,
+                ? streamedPayload
+                : data,
         contentType: contentType,
       );
     }
 
     if (data is ResponseBody && error == null && inspector.isCapturing) {
-      final decoder =
-          protocol == NetworkProtocol.serverSentEvents &&
+      final decoder = protocol == NetworkProtocol.serverSentEvents &&
               inspector.capturePayloads
           ? SseDecoder(inspector.maxPayloadBytes, (name, message) {
               inspector.record(
@@ -195,9 +192,8 @@ class InspectorDioInterceptor extends Interceptor {
               );
             })
           : null;
-      final graphQlBody = protocol == NetworkProtocol.graphQl
-          ? BytesBuilder()
-          : null;
+      final graphQlBody =
+          protocol == NetworkProtocol.graphQl ? BytesBuilder() : null;
       var graphQlBytes = 0;
       var failed = false;
       // Observe bytes and terminal errors as the caller consumes the stream.
@@ -256,8 +252,8 @@ class InspectorDioInterceptor extends Interceptor {
       cancelled
           ? NetworkPhase.cancelled
           : error == null
-          ? NetworkPhase.response
-          : NetworkPhase.error,
+              ? NetworkPhase.response
+              : NetworkPhase.error,
       details: error,
     );
   }

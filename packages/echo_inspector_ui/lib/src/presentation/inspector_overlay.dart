@@ -16,7 +16,8 @@ import 'widgets/launcher_actions.dart';
 /// Install this in [MaterialApp.builder] and pass the app's [NavigatorState]
 /// key. The total matches the unfiltered Traffic list. An HTTP exchange counts
 /// once, and each socket or WebView event outside an HTTP exchange counts once.
-/// Hold the counter to open Statistics or clear the capture.
+/// Hold the counter to open Statistics or clear the capture. Set
+/// [EchoNetworkInspector.showOverlayBubble] to false to hide the counter.
 class EchoInspectorOverlay extends StatefulWidget {
   const EchoInspectorOverlay({
     super.key,
@@ -133,7 +134,9 @@ class _EchoInspectorOverlayState extends State<EchoInspectorOverlay> {
             listenable: widget.inspector,
             builder: (context, _) {
               final inspector = widget.inspector;
-              if (!inspector.isCapturing || _showingActions) {
+              if (!inspector.showOverlayBubble ||
+                  !inspector.isCapturing ||
+                  _showingActions) {
                 return const SizedBox.shrink();
               }
               final total = buildInspectionEntries(inspector.events).length;

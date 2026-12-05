@@ -9,13 +9,11 @@ import 'trace_limits.dart';
 /// messages and WebView console entries.
 /// Snapshots outside the import budget throw [FormatException].
 String encodeEchoTrace(Iterable<NetworkEvent> events, {bool pretty = false}) {
-  final snapshot = events
-      .take(maxEchoCaptureEvents + 1)
-      .toList(growable: false);
+  final snapshot =
+      events.take(maxEchoCaptureEvents + 1).toList(growable: false);
   if (snapshot.length > maxEchoCaptureEvents) throw echoCaptureEventLimitError;
-  final encoder = pretty
-      ? const JsonEncoder.withIndent('  ')
-      : const JsonEncoder();
+  final encoder =
+      pretty ? const JsonEncoder.withIndent('  ') : const JsonEncoder();
   final json = encoder.convert({
     'version': 1,
     'events': [
@@ -28,23 +26,26 @@ String encodeEchoTrace(Iterable<NetworkEvent> events, {bool pretty = false}) {
           'protocol': event.protocol.name,
           'phase': event.phase.name,
           'label': event.label,
+          if (event.socketEventName case final value?) 'socketEventName': value,
           if (event.trace case final trace?)
             'trace': {'id': trace.id, 'label': trace.label},
-          'url': ?event.url,
-          'statusCode': ?event.statusCode,
-          'graphQlOutcome': ?event.graphQlOutcome?.name,
+          if (event.url case final value?) 'url': value,
+          if (event.statusCode case final value?) 'statusCode': value,
+          if (event.graphQlOutcome?.name case final value?)
+            'graphQlOutcome': value,
           if (event.elapsed case final elapsed?)
             'elapsedUs': elapsed.inMicroseconds,
           if (event.headersElapsed case final elapsed?)
             'headersElapsedUs': elapsed.inMicroseconds,
           if (event.streamElapsed case final elapsed?)
             'streamElapsedUs': elapsed.inMicroseconds,
-          'client': ?event.client,
-          'bodyBytes': ?event.bodyBytes,
+          if (event.client case final value?) 'client': value,
+          if (event.bodyBytes case final value?) 'bodyBytes': value,
           if (event.headers.isNotEmpty) 'headers': event.headers,
-          'details': ?event.details,
-          'payload': ?event.payload,
-          'payloadIncomplete': ?event.payloadIncomplete,
+          if (event.details case final value?) 'details': value,
+          if (event.payload case final value?) 'payload': value,
+          if (event.payloadIncomplete case final value?)
+            'payloadIncomplete': value,
         },
     ],
   });

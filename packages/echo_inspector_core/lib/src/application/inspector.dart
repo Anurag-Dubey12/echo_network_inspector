@@ -2,14 +2,20 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show ChangeNotifier, kDebugMode;
 
+import '../domain/echo_history_store.dart';
+import '../domain/echo_replay_request.dart';
 import '../domain/enums/network_phase.dart';
 import '../domain/enums/network_protocol.dart';
 import '../domain/enums/network_source.dart';
 import '../domain/network_event.dart';
 import '../domain/network_trace.dart';
+import '../infrastructure/trace_import.dart';
+import 'capture_history_writer.dart';
 import 'capture_sanitizer.dart';
 import 'capture_timeline.dart';
 import 'graphql_outcome_classifier.dart';
+import 'replay_preview.dart';
+import 'restore_capture_event.dart';
 part 'network_recorder.dart';
 
 /// Owns the bounded capture history and notifies Flutter views of changes.
@@ -19,10 +25,13 @@ part 'network_recorder.dart';
 class EchoNetworkInspector extends ChangeNotifier {
   EchoNetworkInspector({
     this.enabled = kDebugMode,
+    this.showOverlayBubble = true,
     this.maxEvents = 500,
     this.maxPayloadBytes = 8192,
     this.capturePayloads = true,
     this.capturePlainText = false,
+    this.replayHandler,
+    this.allowReplayMutations = false,
     Set<String> sensitiveKeys = const {},
   }) {
     if (maxEvents < 1) throw ArgumentError.value(maxEvents, 'maxEvents');
@@ -38,10 +47,24 @@ class EchoNetworkInspector extends ChangeNotifier {
   }
 
   final bool enabled;
+
+  /// Whether a mounted ECHO overlay displays its floating counter.
+  ///
+  /// Turning this off leaves network capture and manual inspector access active.
+  final bool showOverlayBubble;
+
+  /// Maximum retained rows. An HTTP exchange counts as one row.
   final int maxEvents;
   final int maxPayloadBytes;
   final bool capturePayloads;
   final bool capturePlainText;
+
+  /// Optional app transport. ECHO never keeps a copy of raw credentials.
+  final EchoReplayHandler? replayHandler;
+  final bool allowReplayMutations;
+  int _restoredThrough = -1;
+  CaptureHistoryWriter? _history;
+  bool _openingHistory = false;
   late final CaptureTimeline _timeline;
   late final CaptureSanitizer _sanitizer;
   final Object _traceKey = Object();
@@ -53,6 +76,73 @@ class EchoNetworkInspector extends ChangeNotifier {
 
   /// A snapshot of the capture history, ordered from oldest to newest.
   List<NetworkEvent> get events => _timeline.events;
+
+  /// Rows evicted since capture started or traffic was last cleared.
+  int get droppedEntries => _timeline.droppedEntries;
+
+  /// Restores a private snapshot and enables autosave. Call before attaching
+  /// adapters, and await completion before starting captured traffic.
+  Future<void> attachHistory(
+    EchoHistoryStore store, {
+    void Function(Object, StackTrace)? onError,
+  }) async {
+    if (!isCapturing) return;
+    if (_history != null || _openingHistory || events.isNotEmpty) {
+      throw StateError('Attach history once, before starting capture.');
+    }
+    _openingHistory = true;
+    final before = _sequence;
+    try {
+      final snapshot = await store.read();
+      if (!isCapturing || _sequence != before) {
+        throw StateError('Traffic changed while stored history was loading.');
+      }
+      final restored =
+          snapshot == null ? const <NetworkEvent>[] : decodeEchoTrace(snapshot);
+      for (final event in restored) {
+        final safe = restoreCaptureEvent(
+          event,
+          _sanitizer,
+          capturePayloads: capturePayloads,
+        );
+        for (final id in [safe.id, safe.session, safe.trace?.id ?? 0]) {
+          if (id > _sequence) _sequence = id;
+        }
+        _timeline.add(safe);
+      }
+      _restoredThrough = _sequence;
+      _history = CaptureHistoryWriter(store, onError);
+      if (restored.isNotEmpty) {
+        // Rewrite with the current retention and redaction policy.
+        _history!.schedule(() => events);
+        _scheduleNotification();
+      }
+    } finally {
+      _openingHistory = false;
+    }
+  }
+
+  /// Commits a snapshot immediately and reports any storage error to the caller.
+  Future<void> flushHistory() async => _history?.save(events);
+
+  /// Builds a replay only for a retained request captured in this session.
+  EchoReplayRequest? prepareReplay(NetworkEvent request) {
+    if (!isCapturing ||
+        replayHandler == null ||
+        request.id <= _restoredThrough ||
+        !identical(_timeline.eventWithId(request.id), request) ||
+        !_timeline.hasCompletedRequest(request.session)) {
+      return null;
+    }
+    return buildReplayRequest(request, allowMutations: allowReplayMutations);
+  }
+
+  /// Reconstructs a captured request and sends it with the configured handler.
+  Future<void> replay(NetworkEvent request) async {
+    final preview = prepareReplay(request);
+    if (preview == null) throw StateError('This request cannot be replayed.');
+    await runInTrace(createTrace('Replay'), () => replayHandler!(preview));
+  }
 
   /// Creates an action identifier to share across Dart and WebView integrations.
   NetworkTrace createTrace(String label) =>
@@ -93,18 +183,21 @@ class EchoNetworkInspector extends ChangeNotifier {
     required String label,
     Uri? uri,
     NetworkTrace? trace,
-  }) => NetworkRecorder._(
-    this,
-    protocol: protocol,
-    label: label,
-    uri: uri,
-    trace: trace ?? Zone.current[_traceKey] as NetworkTrace?,
-  );
+  }) =>
+      NetworkRecorder._(
+        this,
+        protocol: protocol,
+        label: label,
+        uri: uri,
+        trace: trace ?? Zone.current[_traceKey] as NetworkTrace?,
+      );
 
   /// Sanitizes and appends an event reported by an integration.
   ///
   /// Use labels and details for diagnostic metadata. Pass sensitive fields as
   /// keyed headers, query parameters, or structured payloads for redaction.
+  /// Adapters can set [requiresRetainedRequest] for updates to a recorded
+  /// exchange so it cannot reappear after eviction or clearing.
   void record({
     required int session,
     required NetworkSource source,
@@ -123,13 +216,25 @@ class EchoNetworkInspector extends ChangeNotifier {
     String? details,
     Object? payload,
     String? contentType,
+    Map<String, String>? socketEventFields,
+    bool requiresRetainedRequest = false,
   }) {
-    if (!isCapturing) return;
+    if (!isCapturing ||
+        requiresRetainedRequest && !_timeline.hasRequest(session)) {
+      return;
+    }
+
+    final eventProtocol = protocol ??
+        switch (source) {
+          NetworkSource.http => NetworkProtocol.http,
+          NetworkSource.webSocket => NetworkProtocol.webSocket,
+          NetworkSource.webView => NetworkProtocol.webView,
+          NetworkSource.protocol => NetworkProtocol.custom,
+        };
 
     final activeTrace = trace ?? _timeline.traceFor(session);
-    final traceLabel = activeTrace == null
-        ? null
-        : _sanitizer.label(activeTrace.label);
+    final traceLabel =
+        activeTrace == null ? null : _sanitizer.label(activeTrace.label);
     var payloadIncomplete = !capturePayloads && payload != null;
     final preview = capturePayloads
         ? _sanitizer.payload(
@@ -144,23 +249,19 @@ class EchoNetworkInspector extends ChangeNotifier {
         session: session,
         time: DateTime.now(),
         source: source,
-        protocol:
-            protocol ??
-            switch (source) {
-              NetworkSource.http => NetworkProtocol.http,
-              NetworkSource.webSocket => NetworkProtocol.webSocket,
-              NetworkSource.webView => NetworkProtocol.webView,
-              NetworkSource.protocol => NetworkProtocol.custom,
-            },
+        protocol: eventProtocol,
         trace: activeTrace == null || traceLabel == activeTrace.label
             ? activeTrace
             : NetworkTrace(activeTrace.id, traceLabel!),
         phase: phase,
         label: _sanitizer.label(label),
+        socketEventName: eventProtocol == NetworkProtocol.webSocket &&
+                (phase == NetworkPhase.sent || phase == NetworkPhase.received)
+            ? _sanitizer.socketEventName(socketEventFields ?? payload)
+            : null,
         url: uri == null ? null : _sanitizer.url(uri),
         statusCode: statusCode,
-        graphQlOutcome:
-            protocol == NetworkProtocol.graphQl &&
+        graphQlOutcome: protocol == NetworkProtocol.graphQl &&
                 (phase == NetworkPhase.response || phase == NetworkPhase.error)
             ? classifyGraphQlResponse(payload, maxPayloadBytes)
             : null,
@@ -175,12 +276,16 @@ class EchoNetworkInspector extends ChangeNotifier {
         payloadIncomplete: payloadIncomplete,
       ),
     );
+    _history?.schedule(() => events);
     _scheduleNotification();
   }
 
   /// Removes all captured entries and their stored session associations.
   void clear() {
-    if (!_disposed && _timeline.clear()) _scheduleNotification();
+    if (_disposed) return;
+    _sequence++; // Invalidate a history read that started before this clear.
+    if (_timeline.clear()) _scheduleNotification();
+    _history?.saveLater(const []);
   }
 
   void _scheduleNotification() {
@@ -196,6 +301,7 @@ class EchoNetworkInspector extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _history?.finish(events);
     _timeline.clear();
     super.dispose();
   }

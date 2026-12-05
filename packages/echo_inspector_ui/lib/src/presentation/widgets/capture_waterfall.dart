@@ -45,15 +45,15 @@ class CaptureWaterfall extends StatelessWidget {
           child: ListView.separated(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
             itemCount: ordered.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 6),
+            separatorBuilder: (context, index) => const SizedBox(height: 6),
             itemBuilder: (context, index) {
               final entry = ordered[index];
               final accent = entryAccent(context, entry);
               final start =
                   (entry.start.difference(origin).inMicroseconds / range).clamp(
-                    0.0,
-                    1.0,
-                  );
+                0.0,
+                1.0,
+              );
               final span = ((entry.duration?.inMicroseconds ?? 0) / range)
                   .clamp(0.0, 1.0);
               return InkWell(

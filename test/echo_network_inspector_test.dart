@@ -67,6 +67,123 @@ void main() {
     expect(events.last.statusCode, 500);
   });
 
+  testWidgets('share and reopen just one of two same-named Dio flows', (
+    tester,
+  ) async {
+    final inspector = EchoNetworkInspector();
+    final dio = Dio()
+      ..httpClientAdapter = _DioFixture()
+      ..interceptors.add(InspectorDioInterceptor(inspector));
+    addTearDown(inspector.dispose);
+    addTearDown(dio.close);
+
+    final checkout = inspector.createTrace('Checkout');
+    final otherCheckout = inspector.createTrace('Checkout');
+    await tester.runAsync(() async {
+      await Future.wait([
+        inspector.runInTrace(checkout, () async {
+          await dio.get<Object?>('https://example.test/cart');
+          await dio.post<Object?>(
+            'https://example.test/orders',
+            data: {'token': 'fixture-checkout-secret'},
+          );
+        }),
+        inspector.runInTrace(
+          otherCheckout,
+          () => dio.get<Object?>('https://example.test/other-checkout'),
+        ),
+        dio.get<Object?>('https://example.test/background'),
+      ]);
+    });
+
+    final temp = Directory.systemTemp.createTempSync('echo-flow-test-');
+    const temporaryDirectory = MethodChannel('plugins.flutter.io/path_provider');
+    const share = MethodChannel('dev.fluttercommunity.plus/share');
+    const picker = MethodChannel('plugins.flutter.io/file_selector');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    String? sharedPath;
+    messenger.setMockMethodCallHandler(temporaryDirectory, (_) async => temp.path);
+    messenger.setMockMethodCallHandler(share, (call) async {
+      expect(call.method, 'share');
+      sharedPath = (call.arguments['paths'] as List).single as String;
+      return 'saved';
+    });
+    messenger.setMockMethodCallHandler(picker, (_) async => [
+          sharedPath!.replaceAll('/', Platform.pathSeparator),
+        ]);
+    addTearDown(() {
+      for (final channel in [temporaryDirectory, share, picker]) {
+        messenger.setMockMethodCallHandler(channel, null);
+      }
+      if (sharedPath case final path?) {
+        final exported = File(path);
+        exported.deleteSync();
+        exported.parent.deleteSync();
+      }
+      temp.deleteSync();
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(home: EchoNetworkInspectorView(inspector: inspector)),
+    );
+    await tester.enterText(find.byType(EditableText), 'flow:"CheckOut"');
+    await tester.pumpAndSettle();
+    expect(find.text('GET  /cart'), findsOneWidget);
+    expect(find.text('GET  /other-checkout'), findsOneWidget);
+    expect(find.text('GET  /background'), findsNothing);
+
+    await tester.tap(find.text('GET  /cart'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('View this flow'));
+    await tester.tap(find.text('View this flow'));
+    await tester.pumpAndSettle();
+    expect(find.text('GET  /other-checkout'), findsNothing);
+    expect(find.text('POST  /orders'), findsOneWidget);
+
+    // A search narrows the visible rows, while sharing retains the whole run.
+    await tester.enterText(find.byType(EditableText), 'method:POST');
+    await tester.pumpAndSettle();
+    expect(find.text('GET  /cart'), findsNothing);
+    await tester.tap(find.byTooltip('Share this flow'));
+    await tester.pumpAndSettle();
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Share this flow (.json)'));
+      for (var i = 0; i < 100 && sharedPath == null; i++) {
+        await tester.pump();
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    });
+    await tester.pumpAndSettle();
+    final shared = File(sharedPath!).readAsStringSync();
+    final captured = decodeEchoTrace(shared);
+    expect(captured, hasLength(4));
+    expect(captured.map((event) => event.trace?.id), everyElement(checkout.id));
+    expect(captured.map((event) => event.phase), [
+      NetworkPhase.request,
+      NetworkPhase.response,
+      NetworkPhase.request,
+      NetworkPhase.response,
+    ]);
+    expect(shared, contains('[REDACTED]'));
+    expect(shared, isNot(contains('fixture-checkout-secret')));
+
+    await tester.runAsync(() async {
+      await tester.tap(find.byTooltip('Open capture'));
+      for (var i = 0; i < 100; i++) {
+        await tester.pump();
+        if (find.text('Imported capture').evaluate().isNotEmpty) return;
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('echo-flow-${checkout.id}.json'), findsOneWidget);
+    expect(find.text('GET  /cart'), findsOneWidget);
+    expect(find.text('POST  /orders'), findsOneWidget);
+    expect(find.text('GET  /other-checkout'), findsNothing);
+    expect(find.byTooltip('Clear traffic'), findsNothing);
+    expect(inspector.events, hasLength(8));
+  });
+
   test('bounds history and redacts headers, URL, and nested JSON', () {
     final inspector = EchoNetworkInspector(maxEvents: 1);
     addTearDown(inspector.dispose);
@@ -95,7 +212,8 @@ void main() {
         ],
       },
     );
-    final event = inspector.events.single;
+    final [request, event] = inspector.events;
+    expect(request.session, event.session);
     expect(event.phase, NetworkPhase.response);
     expect(event.headers['Authorization'], '[REDACTED]');
     expect(event.url, 'https://example.com/?apiKey=%5BREDACTED%5D&id=1');
@@ -350,15 +468,15 @@ void main() {
   test('snapshot export and import apply the same event and UTF-8 budgets', () {
     final time = DateTime.utc(2026, 12, 2);
     NetworkEvent event(int id, {String? payload}) => NetworkEvent(
-      id: id,
-      session: id,
-      time: time,
-      source: NetworkSource.http,
-      protocol: NetworkProtocol.http,
-      phase: NetworkPhase.response,
-      label: 'GET',
-      payload: payload,
-    );
+          id: id,
+          session: id,
+          time: time,
+          source: NetworkSource.http,
+          protocol: NetworkProtocol.http,
+          phase: NetworkPhase.response,
+          label: 'GET',
+          payload: payload,
+        );
     final events = List.generate(20000, event);
     final snapshot = encodeEchoTrace(events);
     expect(decodeEchoTrace(snapshot), hasLength(20000));
@@ -507,6 +625,7 @@ void main() {
       expect(find.text('Share JSON text'), findsOneWidget);
       expect(find.text('Share report'), findsOneWidget);
       expect(find.text('Share JSON file'), findsOneWidget);
+      expect(find.text('Share HTTP archive (.har)'), findsOneWidget);
     },
   );
 
@@ -601,7 +720,10 @@ void main() {
   testWidgets('traffic shows and filters Flutter and WebView socket names', (
     tester,
   ) async {
-    final inspector = EchoNetworkInspector();
+    final inspector = EchoNetworkInspector(
+      capturePayloads: false,
+      maxPayloadBytes: 4,
+    );
     addTearDown(inspector.dispose);
     inspector.record(
       session: 1,
@@ -622,7 +744,7 @@ void main() {
         'kind': 'socket',
         'phase': 'received',
         'label': 'WebSocket',
-        'payload': '{"event":"server.order.updated.42"}',
+        'socketEventFields': {'event': 'server.order.updated.42'},
       }),
     );
     await tester.pumpWidget(
@@ -634,6 +756,15 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    expect(
+      inspector.events.map((event) => event.payload),
+      everyElement(isNull),
+    );
+    final restored = decodeEchoTrace(encodeEchoTrace(inspector.events));
+    expect(restored.map((event) => event.socketEventName), [
+      'order.updated.42',
+      'server.order.updated.42',
+    ]);
     final sent = find.text('Sent · order.updated.42');
     final received = find.text('Received · server.order.updated.42');
     await search('event:ORDER.UPDATED');
@@ -799,13 +930,14 @@ class _DioFixture implements HttpClientAdapter {
     RequestOptions options,
     Stream<Uint8List>? requestStream,
     Future<void>? cancelFuture,
-  ) async => ResponseBody.fromString(
-    '{"accessToken":"private","id":1}',
-    options.uri.path == '/missing' ? 404 : 200,
-    headers: {
-      Headers.contentTypeHeader: [Headers.jsonContentType],
-    },
-  );
+  ) async =>
+      ResponseBody.fromString(
+        '{"accessToken":"private","id":1}',
+        options.uri.path == '/missing' ? 404 : 200,
+        headers: {
+          Headers.contentTypeHeader: [Headers.jsonContentType],
+        },
+      );
 
   @override
   void close({bool force = false}) {}

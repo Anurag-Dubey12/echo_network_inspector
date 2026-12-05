@@ -25,6 +25,22 @@ const webViewCaptureScript = r'''
     return { omitted: 'Object payload' };
   }
 
+  function socketEventFields(value) {
+    if (typeof value !== 'string' || value.length > 65536) return null;
+    try {
+      const data = JSON.parse(value);
+      if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
+      const fields = {};
+      for (const key of ['event', 'type', 'action']) {
+        if (typeof data[key] !== 'string' || data[key].length > 128) continue;
+        if (/^[a-zA-Z0-9][a-zA-Z0-9_.:/-]*$/.test(data[key].trim())) fields[key] = data[key];
+      }
+      return fields;
+    } catch (_) {
+      return null;
+    }
+  }
+
   function consolePreview(args) {
     if (!capturePayloads || args.length === 0) return null;
     let remaining = limit;
@@ -303,14 +319,16 @@ const webViewCaptureScript = r'''
         socket.send = function (...values) {
           const result = Reflect.apply(sendMessage, this, values);
           if (this === socket && socket.readyState === WebSocket.OPEN) {
-            emit({...event, phase: 'sent', payload: preview(values[0])});
+            emit({...event, phase: 'sent',
+              socketEventFields: socketEventFields(values[0]), payload: preview(values[0])});
           }
           return result;
         };
         emit({...event, phase: 'connecting'});
         socket.addEventListener('open', () => emit({...event, phase: 'opened'}));
         socket.addEventListener('message', message =>
-          emit({...event, phase: 'received', payload: preview(message.data)}));
+          emit({...event, phase: 'received',
+            socketEventFields: socketEventFields(message.data), payload: preview(message.data)}));
         socket.addEventListener('error', () => emit({...event, phase: 'error'}));
         socket.addEventListener('close', close =>
           emit({...event, phase: 'closed', code: close.code}));

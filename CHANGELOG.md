@@ -1,5 +1,41 @@
+## 0.4.0
+
+- Compare two checkout flows, including runs reopened from an ECHO JSON export.
+- Highlight added, removed, failed, and slower HTTP requests with before-and-after timings.
+- Document the flow comparison workflow in the Dio checkout example.
+
+## 0.3.0
+
+- Configure the floating counter with `EchoNetworkInspector(showOverlayBubble: true)`.
+- Search with `flow:`, inspect one run, and share its redacted capture for offline review.
+- Add a runnable Dio checkout example with steps for sharing and reopening one run.
+
+## 0.2.4
+
+- Host README thumbnails and full-size screenshots at stable ECHO website URLs.
+
+## 0.2.3
+
+- Use the screenshot assets generated for this release in the README.
+
+## 0.2.2
+
+- Use smaller README thumbnails that link to full-size screenshots.
+
+## 0.2.1
+
+- Display all ten inspector screenshots inline in the pub.dev README.
+
+## 0.2.0
+
+- Support Dart 3.5 and Flutter 3.24 through independent package manifests and compatible dependencies.
+- Add repeated-request and possible N+1 insights, opt-in replay and persistent history, and an optional native capture adapter.
+
 ## 0.1.0
 
+- Keep HTTP requests and responses together as history fills, preserve pending calls during socket bursts, and show dropped traffic counts.
+- Search Flutter and WebView socket event names with payload capture disabled.
+- Share sanitized HTTP and GraphQL exchanges as HAR 1.2.
 - Split capture, the Flutter viewer, and transport adapters into independently installable packages.
 - Inspect grouped HTTP exchanges, filter traffic, browse formatted or tree JSON, compare entries, and review waterfalls and statistics.
 - Capture Dio, package:http, WebSocket, and instrumented WebView traffic. Recognize GraphQL over HTTP and capture SSE incrementally.

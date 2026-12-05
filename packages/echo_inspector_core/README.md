@@ -8,7 +8,7 @@ Share one capture buffer, redaction policy, and trace context across your Flutte
 flutter pub add echo_inspector_core
 ```
 
-Requires Dart 3.12 and Flutter 3.44 or newer.
+Requires Dart 3.5 and Flutter 3.24 or newer.
 
 ## Quick start
 
@@ -25,6 +25,14 @@ void recordOrderUpdate(int orderId) {
 }
 ```
 
-Capture defaults to debug builds. Pass the same inspector to your adapters or record protocol events from your own callbacks. Dispose the inspector after its clients and listeners are finished. Import `package:echo_inspector_core/diagnostics.dart` for capture export, import, and the debug VM Service integration.
+Capture defaults to debug builds. Pass the same inspector to your adapters or record protocol events from your own callbacks. Dispose the inspector after its clients and listeners are finished. Import `package:echo_inspector_core/diagnostics.dart` for JSON snapshot export and import, sanitized HAR export with `encodeEchoHar`, and the debug VM Service integration. `maxEvents` limits retained traffic rows, and each HTTP exchange counts as one row. Read `droppedEntries` to see how many rows were evicted.
+
+## Floating counter
+
+Set `EchoNetworkInspector(showOverlayBubble: false)` to hide a mounted ECHO counter while capture continues. The setting defaults to `true`. Add `EchoInspectorOverlay` from `echo_inspector_ui` 0.2.1 or newer to display it.
+
+## Replay and history
+
+Supply an app-owned `replayHandler` to enable replay with your current transport and authentication. Call `attachHistory` before starting capture to restore and save sanitized history. Native and desktop apps can use `FileEchoHistoryStore` from `package:echo_inspector_core/history_io.dart`. [Replay setup](https://pub.dev/packages/echo_network_inspector#replay-an-http-request) · [History setup](https://pub.dev/packages/echo_network_inspector#persist-history-on-the-device)
 
 See the [ECHO Inspector guide](https://pub.dev/packages/echo_network_inspector) for more integrations and the sample app.

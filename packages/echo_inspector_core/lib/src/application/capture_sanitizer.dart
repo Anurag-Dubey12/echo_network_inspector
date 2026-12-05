@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'socket_event_fields.dart';
+
 /// Applies capture policy before data reaches the timeline or an export.
 final class CaptureSanitizer {
   CaptureSanitizer({
@@ -8,8 +10,9 @@ final class CaptureSanitizer {
     required this.capturePlainText,
     required Set<String> sensitiveKeys,
   }) : _sensitiveKeys = {
-         for (final key in {..._defaultKeys, ...sensitiveKeys}) _normalize(key),
-       };
+          for (final key in {..._defaultKeys, ...sensitiveKeys})
+            _normalize(key),
+        };
 
   final int maxPayloadBytes;
   final bool capturePlainText;
@@ -23,6 +26,19 @@ final class CaptureSanitizer {
             : _limit(_headerValue(entry.value), 512),
     });
   }
+
+  String? socketEventName(Object? message) {
+    for (final entry in socketEventFields(message).entries) {
+      if (_isSensitive(entry.key)) continue;
+      if (validatedSocketEventName(entry.value) case final name?) return name;
+    }
+    return null;
+  }
+
+  String? restoredSocketEventName(String value) =>
+      const ['event', 'type', 'action'].any(_isSensitive)
+          ? null
+          : validatedSocketEventName(value);
 
   String label(String value) => _limit(value, 128);
 
@@ -79,12 +95,12 @@ final class CaptureSanitizer {
   }
 
   String _headerValue(Object? value) => switch (value) {
-    String text => text,
-    num number => number.toString(),
-    List<String> values =>
-      values.take(8).map((item) => _limit(item, 512)).join(', '),
-    _ => '',
-  };
+        String text => text,
+        num number => number.toString(),
+        List<String> values =>
+          values.take(8).map((item) => _limit(item, 512)).join(', '),
+        _ => '',
+      };
 
   String? payload(
     Object? value,
@@ -127,14 +143,10 @@ final class CaptureSanitizer {
         try {
           return incomplete(
             _limit(
-              Uri.splitQueryString(value).entries
-                  .map((entry) {
-                    final safe = _isSensitive(entry.key)
-                        ? _redacted
-                        : entry.value;
-                    return '${entry.key}=$safe';
-                  })
-                  .join('\n'),
+              Uri.splitQueryString(value).entries.map((entry) {
+                final safe = _isSensitive(entry.key) ? _redacted : entry.value;
+                return '${entry.key}=$safe';
+              }).join('\n'),
               maxPayloadBytes,
             ),
           );
@@ -182,9 +194,8 @@ final class CaptureSanitizer {
           }
           if (key.length > 128) onIncomplete();
           remaining -= key.length;
-          result[_limit(key, 128)] = _isSensitive(key)
-              ? _redacted
-              : sanitize(entry.value, depth + 1);
+          result[_limit(key, 128)] =
+              _isSensitive(key) ? _redacted : sanitize(entry.value, depth + 1);
         }
         return result;
       }

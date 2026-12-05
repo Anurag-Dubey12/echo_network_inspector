@@ -1,22 +1,21 @@
 name: echo_inspector_ui
+repository: https://github.com/Anurag-Dubey12/echo_network_inspector
 description: Flutter inspector screens and share actions for ECHO captures.
-version: 0.1.0
+version: 0.2.2
 
 environment:
-  sdk: ^3.12.0
-  flutter: '>=3.44.0'
-
-resolution: workspace
+  sdk: ^3.5.0
+  flutter: '>=3.24.0'
 
 dependencies:
   flutter:
     sdk: flutter
-  file_selector: ^1.1.0
-  package_info_plus: ^10.2.2
-  share_plus: ^13.3.0
-  echo_inspector_core: ^0.1.0
+  file_selector: ^1.0.3
+  package_info_plus: '>=8.3.1 <11.0.0'
+  share_plus: '>=11.1.0 <14.0.0'
+  echo_inspector_core: ^0.2.1
 
 dev_dependencies:
-  flutter_lints: ^6.0.0
+  flutter_lints: '>=5.0.0 <7.0.0'
   flutter_test:
     sdk: flutter

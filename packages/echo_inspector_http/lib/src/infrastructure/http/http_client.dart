@@ -63,8 +63,7 @@ class InspectorHttpClient extends http.BaseClient {
       NetworkProtocol? protocol,
       int? bodyBytes,
     }) {
-      final resultPhase =
-          phase ??
+      final resultPhase = phase ??
           switch (error) {
             null => NetworkPhase.response,
             http.RequestAbortedException() => NetworkPhase.cancelled,
@@ -77,6 +76,7 @@ class InspectorHttpClient extends http.BaseClient {
         trace: session.trace,
         source: NetworkSource.http,
         phase: resultPhase,
+        requiresRetainedRequest: true,
         label: request.method,
         client: 'package:http',
         bodyBytes: bodyBytes,
@@ -85,8 +85,8 @@ class InspectorHttpClient extends http.BaseClient {
         headersElapsed: headersElapsed,
         streamElapsed:
             headersElapsed != null && resultPhase != NetworkPhase.response
-            ? elapsed - headersElapsed
-            : null,
+                ? elapsed - headersElapsed
+                : null,
         statusCode: response?.statusCode,
         protocol: protocol ?? requestProtocol,
         headers: response?.headers ?? const {},
@@ -174,8 +174,11 @@ class InspectorHttpClient extends http.BaseClient {
               payload: !inspectBody
                   ? null
                   : size <= inspector.maxPayloadBytes
-                  ? bytes.takeBytes()
-                  : {'bodyBytes': size, 'preview': 'Capture limit exceeded'},
+                      ? bytes.takeBytes()
+                      : {
+                          'bodyBytes': size,
+                          'preview': 'Capture limit exceeded'
+                        },
             );
           }
           settled = true;

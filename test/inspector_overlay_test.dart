@@ -3,6 +3,51 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('hiding the bubble keeps capture and manual access available', (
+    tester,
+  ) async {
+    final inspector = EchoNetworkInspector(showOverlayBubble: false);
+    addTearDown(inspector.dispose);
+    final navigatorKey = GlobalKey<NavigatorState>();
+    final launcher = find.byKey(const ValueKey('echo-inspector-launcher'));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        navigatorKey: navigatorKey,
+        builder: (_, child) => EchoInspectorOverlay(
+          inspector: inspector,
+          navigatorKey: navigatorKey,
+          child: child!,
+        ),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showEchoNetworkInspector(context, inspector),
+              child: const Text('Open manually'),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(launcher, findsNothing);
+
+    inspector.record(
+      session: inspector.newSession(),
+      source: NetworkSource.http,
+      phase: NetworkPhase.response,
+      label: 'GET',
+      statusCode: 200,
+    );
+    await tester.pumpAndSettle();
+
+    expect(inspector.events, hasLength(1));
+    expect(launcher, findsNothing);
+    await tester.tap(find.text('Open manually'));
+    await tester.pumpAndSettle();
+    expect(find.text('GET · Response'), findsOneWidget);
+    expect(launcher, findsNothing);
+  });
+
   testWidgets(
     'long press opens Statistics and can clear traffic with confirmation',
     (tester) async {

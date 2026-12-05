@@ -111,6 +111,13 @@ class EntryTile extends StatelessWidget {
                     runSpacing: 3,
                     children: [
                       Text(eventTime(entry.start), style: secondary),
+                      if (entry.trace case final flow?)
+                        Text(
+                          'Flow: ${flow.label}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: secondary,
+                        ),
                       if (event.protocol != NetworkProtocol.http ||
                           event.source == NetworkSource.webView)
                         Text(switch ((event.source, event.protocol)) {

@@ -22,6 +22,7 @@ class _EchoSampleAppState extends State<EchoSampleApp> {
   final _navigatorKey = GlobalKey<NavigatorState>();
   final _inspector = EchoNetworkInspector(
     enabled: true,
+    showOverlayBubble: true,
     capturePlainText: true,
   );
 

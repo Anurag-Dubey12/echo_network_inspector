@@ -17,6 +17,7 @@ final class NetworkEvent {
     required this.protocol,
     required this.phase,
     required this.label,
+    this.socketEventName,
     this.trace,
     this.url,
     this.statusCode,
@@ -39,6 +40,9 @@ final class NetworkEvent {
   final NetworkProtocol protocol;
   final NetworkPhase phase;
   final String label;
+
+  /// A named WebSocket message, independent of the body preview.
+  final String? socketEventName;
   final NetworkTrace? trace;
   final String? url;
   final int? statusCode;
@@ -63,12 +67,18 @@ final class NetworkEvent {
   /// Whether the preview lost body data. Null means the capture predates this flag.
   final bool? payloadIncomplete;
 
+  /// Whether the event came from the optional native client bridge.
+  bool get isNative =>
+      source == NetworkSource.http &&
+      const {'OkHttp', 'URLSession'}.contains(client);
+
   bool get isHttpExchange =>
       (source == NetworkSource.http || source == NetworkSource.webView) &&
       switch (phase) {
         NetworkPhase.request ||
         NetworkPhase.response ||
-        NetworkPhase.cancelled => true,
+        NetworkPhase.cancelled =>
+          true,
         NetworkPhase.error => protocol != NetworkProtocol.webSocket,
         _ => false,
       };

@@ -18,10 +18,10 @@ Future<void> showSearchHelpDialog(BuildContext context) => showDialog<void>(
         SizedBox(height: 8),
         SelectableText('event:order.updated phase:received'),
         SizedBox(height: 8),
-        SelectableText('trace:"Checkout flow"'),
+        SelectableText('flow:"Checkout flow"'),
         SizedBox(height: 14),
         Text(
-          'Filters include status, method, host, path, trace, protocol, source, phase, and event. Use quotes around values with spaces.',
+          'Filters include status, method, host, path, flow, protocol, source, phase, and event. Use quotes around values with spaces.',
         ),
       ],
     ),

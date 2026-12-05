@@ -4,25 +4,46 @@ Inspect HTTP requests, WebSocket messages, and embedded WebView activity inside 
 
 ## Screenshots
 
-| Traffic | Waterfall | Statistics |
-| --- | --- | --- |
-| ![HTTP, GraphQL, and WebSocket traffic with request outcomes](screenshots/activity.png) | ![Waterfall with request durations and WebSocket event markers](screenshots/waterfall.png) | ![Request counts, success rate, latency, and HTTP outcomes](screenshots/statistics.png) |
+Tap any screenshot to view it full size.
 
-See [GraphQL and WebSocket screenshots](#capture-walkthrough) for request details and message payloads.
+| Traffic | Waterfall |
+| --- | --- |
+| [![HTTP, GraphQL, and WebSocket traffic with request outcomes](https://echo-flutter-site.vercel.app/screenshots/inspector/thumb/activity.webp)](https://echo-flutter-site.vercel.app/screenshots/inspector/full/activity.png) | [![Request durations and WebSocket event markers](https://echo-flutter-site.vercel.app/screenshots/inspector/thumb/waterfall.webp)](https://echo-flutter-site.vercel.app/screenshots/inspector/full/waterfall.png) |
+
+| Statistics | GraphQL overview |
+| --- | --- |
+| [![Request counts, success rate, latency, and HTTP outcomes](https://echo-flutter-site.vercel.app/screenshots/inspector/thumb/statistics.webp)](https://echo-flutter-site.vercel.app/screenshots/inspector/full/statistics.png) | [![GraphQL call overview with HTTP status and GraphQL outcome](https://echo-flutter-site.vercel.app/screenshots/inspector/thumb/graphql-overview.webp)](https://echo-flutter-site.vercel.app/screenshots/inspector/full/graphql-overview.png) |
+
+| GraphQL request | GraphQL response |
+| --- | --- |
+| [![GraphQL request headers, operation name, and variables](https://echo-flutter-site.vercel.app/screenshots/inspector/thumb/graphql-request.webp)](https://echo-flutter-site.vercel.app/screenshots/inspector/full/graphql-request.png) | [![GraphQL response status, headers, and formatted JSON](https://echo-flutter-site.vercel.app/screenshots/inspector/thumb/graphql-response.webp)](https://echo-flutter-site.vercel.app/screenshots/inspector/full/graphql-response.png) |
+
+| WebSocket traffic | WebSocket overview |
+| --- | --- |
+| [![Named WebSocket events labeled Sent and Received](https://echo-flutter-site.vercel.app/screenshots/inspector/thumb/websocket-traffic.webp)](https://echo-flutter-site.vercel.app/screenshots/inspector/full/websocket-traffic.png) | [![WebSocket event overview with URL, source, and transport](https://echo-flutter-site.vercel.app/screenshots/inspector/thumb/websocket-overview.webp)](https://echo-flutter-site.vercel.app/screenshots/inspector/full/websocket-overview.png) |
+
+| WebSocket sent | WebSocket received |
+| --- | --- |
+| [![Outgoing WebSocket payload with a redacted token](https://echo-flutter-site.vercel.app/screenshots/inspector/thumb/websocket-sent.webp)](https://echo-flutter-site.vercel.app/screenshots/inspector/full/websocket-sent.png) | [![Incoming WebSocket event with a formatted JSON payload](https://echo-flutter-site.vercel.app/screenshots/inspector/thumb/websocket-received.webp)](https://echo-flutter-site.vercel.app/screenshots/inspector/full/websocket-received.png) |
+
 
 ## Quick start
 
-Use Flutter 3.44 or newer with Dart 3.12 or newer. The install commands use the hosted packages. To try the source checkout, see [Run the sample](#run-the-sample).
+ECHO 0.4 supports Flutter 3.24 or newer with Dart 3.5 or newer. The original 0.1.0 release requires Flutter 3.44 and Dart 3.12. To try the source checkout, see [Run the sample](#run-the-sample).
+
+On older Android projects, match the Gradle, Android Gradle Plugin, and Java requirements of the sharing plugin selected by Pub. If your existing toolchain needs the older compatible lines, add `share_plus: ^11.1.0` and `package_info_plus: ^8.3.1` to the app's dependencies. [Share Plus requirements](https://pub.dev/packages/share_plus/versions/11.1.0#requirements) · [Package Info Plus requirements](https://pub.dev/packages/package_info_plus/versions/8.3.1#requirements)
 
 ### 1. Install ECHO and the adapter you need
 
-For Dio with the in-app viewer, run this from your Flutter app.
+For Dio with the in-app viewer, run this from your Flutter app. The floating bubble setting and flow controls require core and UI 0.2.1 or newer.
 
 ```sh
 flutter pub add dio echo_inspector_core echo_inspector_dio echo_inspector_ui
 ```
 
-### 2. Attach ECHO and make a request
+### 2. Configure ECHO and attach Dio
+
+Use one inspector for the clients you want to see together. Attach the interceptor to the Dio instance your app uses.
 
 ```dart
 import 'package:dio/dio.dart';
@@ -31,28 +52,16 @@ import 'package:echo_inspector_dio/echo_inspector_dio.dart';
 import 'package:echo_inspector_ui/echo_inspector_ui.dart';
 import 'package:flutter/material.dart';
 
-final inspector = EchoNetworkInspector();
+final inspector = EchoNetworkInspector(showOverlayBubble: true);
 final dio = Dio()..interceptors.add(InspectorDioInterceptor(inspector));
-
-Future<void> sendTestRequest() async {
-  await dio.get<Object?>('https://jsonplaceholder.typicode.com/posts/1');
-}
-
-Future<void> openInspector(BuildContext context) =>
-    showEchoNetworkInspector(context, inspector);
+final navigatorKey = GlobalKey<NavigatorState>();
 ```
 
-Call `sendTestRequest()` from a button or another app action. Then call `openInspector(context)` with a context below your app's navigator. In **Traffic**, open **GET /posts/1** to inspect its request headers, response body, and timing.
+### 3. Mount the floating counter
 
-Keep the inspector and the instrumented client alive for the app or feature that owns them. Close the client and dispose the inspector when that owner is finished.
-
-### 3. Add the floating counter
-
-Mount the overlay in `MaterialApp.builder` and pass the same navigator key to both the app and the overlay.
+Use the same navigator key in your app and the overlay. Tap the counter to open Traffic after making a request through Dio.
 
 ```dart
-final navigatorKey = GlobalKey<NavigatorState>();
-
 Widget buildApp(Widget home) => MaterialApp(
   navigatorKey: navigatorKey,
   builder: (_, child) => EchoInspectorOverlay(
@@ -64,22 +73,27 @@ Widget buildApp(Widget home) => MaterialApp(
 );
 ```
 
-Tap the draggable counter to open ECHO. Press and hold it to reveal circular shortcuts for **Statistics** and **Clear traffic**. Tap **×** at the counter's position to close them. The clear action asks for confirmation. The counter shows the number of retained Traffic entries. Each HTTP exchange counts once, and individual socket messages and WebView console events count separately. Use `showWhenEmpty: false` to reveal it on the first capture. To embed the viewer in a screen, use `EchoNetworkInspectorView(inspector: inspector)`.
+Set `showOverlayBubble: false` to hide the counter while continuing to capture traffic. For a button or menu, call `showEchoNetworkInspector(context, inspector)` from a context below the navigator. Use `showWhenEmpty: false` on the overlay to reveal the counter after the first capture.
 
-See the [runnable quick start](example/example.md) for a complete Flutter app.
+The counter shows retained Traffic entries. Each HTTP exchange counts once, and socket messages and WebView console events count separately. Hold the counter for **Statistics** and **Clear traffic**. Tap **×** to close the shortcuts.
+
+Keep the inspector and the instrumented client alive for the app or feature that owns them. Close the client and dispose the inspector when that owner is finished.
+
+See the [runnable Dio checkout example](https://pub.dev/packages/echo_network_inspector/example) for a complete Flutter app.
 
 ## Choose your integrations
 
 | Package | Use it for |
 | --- | --- |
-| [echo_inspector_core](https://pub.dev/packages/echo_inspector_core) | Shared capture, redaction, traces, and exports |
-| [echo_inspector_ui](https://pub.dev/packages/echo_inspector_ui) | Flutter viewer, floating counter, file import, and sharing |
+| [echo_inspector_core](https://pub.dev/packages/echo_inspector_core) | Shared capture, redaction, traces, replay configuration, and saved history |
+| [echo_inspector_ui](https://pub.dev/packages/echo_inspector_ui) | Flutter viewer, floating counter, repeated-traffic insights, file import, and sharing |
 | [echo_inspector_dio](https://pub.dev/packages/echo_inspector_dio) | Traffic from configured Dio instances |
 | [echo_inspector_http](https://pub.dev/packages/echo_inspector_http) | Traffic through a wrapped `package:http` client |
 | [echo_inspector_websocket](https://pub.dev/packages/echo_inspector_websocket) | Messages and lifecycle events from a WebSocket channel |
 | [echo_inspector_webview](https://pub.dev/packages/echo_inspector_webview) | Fetch, XHR, WebSockets, and console events from instrumented WebViews |
+| [echo_inspector_native](https://pub.dev/packages/echo_inspector_native) | Optional Android OkHttp and iOS URLSession metadata |
 
-Use the same `EchoNetworkInspector` across adapters to see their traffic together. For a headless integration, install the core and your adapter without the viewer. For a single dependency, `flutter pub add echo_network_inspector` installs the umbrella package with all six modules. Its public library is `package:echo_network_inspector/echo_network_inspector.dart`.
+Use the same `EchoNetworkInspector` across adapters to see their traffic together. For a headless integration, install the core and your adapter without the viewer. For a single dependency, `flutter pub add echo_network_inspector` installs the umbrella package with core, the UI, and the Dart and WebView adapters. Add `echo_inspector_native` separately for app-owned Android or iOS clients. Its public library is `package:echo_network_inspector/echo_network_inspector.dart`.
 
 ### Use an existing HTTP client
 
@@ -107,7 +121,7 @@ InspectorWebSocketChannel openChannel(
     InspectorWebSocketChannel.connect(inspector, endpoint);
 ```
 
-Use the channel's `stream` and `sink` as usual, and close the sink when finished. JSON messages with a top-level string named `event`, `type`, or `action` show the event name next to **Sent** or **Received**. [WebSocket adapter setup](https://pub.dev/packages/echo_inspector_websocket)
+Use the channel's `stream` and `sink` as usual, and close the sink when finished. For Flutter and WebView sockets, JSON messages up to 65,536 characters with a top-level `event`, `type`, or `action` identifier show the name next to **Sent** or **Received**, including when payload capture is off. Search by name with `event:order.updated`. Event identifiers are limited to 128 characters and should never contain secrets. Add a field to `sensitiveKeys` to suppress names from that field. [WebSocket adapter setup](https://pub.dev/packages/echo_inspector_websocket)
 
 ### Embedded WebView setup
 
@@ -137,14 +151,78 @@ Attach `InspectorWebViewBridge` to the WebView you want to observe. Register its
 | `source:webview phase:console` | JavaScript console events |
 | `event:order.updated phase:received` | Incoming socket messages whose names match, including WebView sockets |
 | `protocol:sse` | Server-Sent Events traffic |
-| `trace:"Checkout"` | Traffic associated with an app action named Checkout |
+| `flow:"Checkout"` | Traffic associated with an app action named Checkout |
 
-Group an action across adapters with a trace. Requests and connections started inside `runInTrace` inherit the trace. Pass it explicitly when a callback runs in a separate execution context, such as a WebView bridge.
+### Capture and share a flow
+
+Group an action across adapters using ECHO’s trace API. Create a new trace for each run, even when the label stays the same. Use a static feature label that contains no secrets or personal data. Requests and connections started inside `runInTrace` inherit the flow. Pass the trace explicitly across execution contexts, such as a WebView bridge.
 
 ```dart
 final checkout = inspector.createTrace('Checkout');
-await inspector.runInTrace(checkout, () => dio.post('/orders'));
+await inspector.runInTrace(checkout, () async {
+  await dio.get('/cart');
+  await dio.post('/orders');
+});
 ```
+
+Search `flow:checkout` to find matching runs. Open a captured entry and tap **View this flow** to scope Traffic, Waterfall, and Statistics to its run. You can also open a specific run with `showEchoNetworkInspector(context, inspector, flow: checkout)`.
+
+Use **Share this flow → Share this flow (.json)** to export that run, including retained request and response events. Other search filters narrow what you see. The export includes the whole selected run. Use **Open capture** to reopen the file in a read-only inspector. Existing `trace:` searches still work.
+
+### Compare two flows
+
+Flow comparison requires `echo_inspector_ui` 0.2.2 or newer. Select **Compare flows** in a flow's banner. The current run is **Before**. Choose another captured run or **Open JSON capture** to use a saved flow as **After**. You can also start from a reopened flow and choose a live run. Use **Swap flows** to reverse the comparison.
+
+The result counts added, removed, failed, and slower HTTP requests. ECHO matches by method, scheme, host, port, and path, then pairs repeated requests in capture order. Query values are ignored for matching. Durations are compared when both results have measured timings, and cancelled calls are excluded from timing comparisons. Tap a matched row to open the existing request and response diff.
+
+## Diagnose repeated requests
+
+Open **Statistics → Repeated traffic** and tap a finding to see its calls. Duplicate findings use repeated successful GET or HEAD requests to the same endpoint. **Possible N+1** flags at least three distinct resource IDs in the same two-second burst. ECHO groups calls by client and trace, skips redacted query values, and analyzes the current filtered view. The heuristic shows a pattern to investigate.
+
+## Replay an HTTP request
+
+Configure a `replayHandler` to send a reconstructed request through your app's normal client. This lets the client attach current authentication. The inspector shows **Send again** on eligible completed calls.
+
+```dart
+final inspector = EchoNetworkInspector(
+  replayHandler: (request) async {
+    await dio.requestUri<void>(
+      request.uri,
+      data: request.jsonBody,
+      options: Options(method: request.method, headers: request.headers),
+    );
+  },
+);
+dio.interceptors.add(InspectorDioInterceptor(inspector));
+```
+
+GET, HEAD, and OPTIONS are eligible by default. Set `allowReplayMutations: true` to enable POST, PUT, PATCH, and DELETE, which ask for confirmation in the inspector. ECHO reconstructs bodyless or complete JSON requests and skips incomplete or redacted URLs and bodies. Imported and restored calls are read-only for replay.
+
+## Persist history on the device
+
+Pass a private application file and attach history before starting capture. On the web, supply your own `EchoHistoryStore` implementation.
+
+```dart
+import 'dart:io';
+import 'package:echo_inspector_core/echo_inspector_core.dart';
+import 'package:echo_inspector_core/history_io.dart';
+
+Future<EchoNetworkInspector> openInspector(File privateFile) async {
+  final inspector = EchoNetworkInspector();
+  await inspector.attachHistory(FileEchoHistoryStore(privateFile));
+  return inspector;
+}
+```
+
+ECHO saves sanitized snapshots and reapplies your current redaction and retention settings when restoring. Pending HTTP calls are excluded from saved history. Clear Traffic also clears the saved snapshot. Call `await inspector.flushHistory()` when you need to confirm a write has completed or handle file errors directly.
+
+## Native Android and iOS capture
+
+```sh
+flutter pub add "echo_inspector_native:^0.2.0"
+```
+
+The optional `echo_inspector_native` package captures metadata from app-owned OkHttp clients and URLSession data tasks. Attach it to the same inspector and use `source:native` to view its traffic. The bridge sends method, endpoint, status, timing, and available byte counts. Setup requires configuration in the host app's native code. [Native setup](https://pub.dev/packages/echo_inspector_native)
 
 ## Capture walkthrough
 
@@ -152,23 +230,11 @@ await inspector.runInTrace(checkout, () => dio.post('/orders'));
 
 Open a GraphQL call to check its outcome, inspect the outgoing operation and variables, and review the response headers and JSON body.
 
-| Overview | Request | Response |
-| --- | --- | --- |
-| ![GraphQL call overview with HTTP status and GraphQL outcome](screenshots/graphql-overview.png) | ![GraphQL request headers, operation name, and variables](screenshots/graphql-request.png) | ![GraphQL response status, headers, and formatted JSON body](screenshots/graphql-response.png) |
-
 ### WebSocket
 
 Search traffic by event name, then open a message to see the connection details or inspect its payload. The sent example shows a redacted token in nested JSON.
 
-| Named events | Event overview |
-| --- | --- |
-| ![Named WebSocket events with Sent and Received labels](screenshots/websocket-traffic.png) | ![WebSocket event overview with URL, source, and transport](screenshots/websocket-overview.png) |
-
-| Sent payload | Received payload |
-| --- | --- |
-| ![Sent WebSocket JSON payload with a redacted token](screenshots/websocket-sent.png) | ![Received WebSocket event with a formatted JSON payload](screenshots/websocket-received.png) |
-
-Also see an [HTTP request with a redacted body](screenshots/request-details.png) and a [comparison of two HTTP calls](screenshots/comparison.png).
+Use **Compare call** to review differences between two HTTP requests or responses.
 
 ## Configure capture and redaction
 
@@ -182,7 +248,7 @@ final inspector = EchoNetworkInspector(
 ```
 
 - Capture defaults to debug builds. Set `enabled` when you need an explicit policy.
-- `maxEvents` bounds the in-memory history. `maxPayloadBytes` bounds each payload preview.
+- `maxEvents` limits the number of retained traffic rows. An HTTP request and its result occupy one row and are evicted together. The Traffic header shows how many rows have been dropped. `maxPayloadBytes` bounds each payload preview.
 - Header, query, form, and structured payload keys covered by the redaction policy are masked before storage. Add your app's own sensitive field names with `sensitiveKeys`.
 - Set `capturePlainText: true` in a trusted debug session to see free-text bodies and console messages. Use `capturePayloads: false` for metadata-only capture.
 
@@ -190,10 +256,16 @@ final inspector = EchoNetworkInspector(
 
 Use **Share capture** for the whole timeline or **Share session** from an entry. Text reports include request and response details and sanitized cURL where applicable. Use **Share JSON file**, then **Open capture** to inspect the file in a separate read-only view.
 
+Use **Share HTTP archive (.har)** to export HTTP and GraphQL exchanges for HAR-compatible tools. HAR applies ECHO’s redaction rules, includes structured JSON body previews where available, and omits free-text or incomplete bodies. Use ECHO JSON to include individual socket messages and console events. Programmatic HAR export is available as `encodeEchoHar` in `package:echo_inspector_core/diagnostics.dart`.
+
 ECHO capture JSON supports up to 32 MiB and 20,000 events. For larger captures, share an individual session or a text report. On macOS, enable the [file selector entitlement](https://pub.dev/packages/file_selector#setup) to open files. For programmatic JSON export, import, and debug VM Service access, use `package:echo_inspector_core/diagnostics.dart`.
+
+## Release checks
+
+GitHub Actions checks the minimum supported Flutter SDK and current stable on pushes and pull requests. A version tag beginning with `v` or a manual workflow run also validates every publishable package with `flutter pub publish --dry-run`. Release the core first, then the UI and adapters, and finally the umbrella package.
 
 ## Run the sample
 
-From the repository root, run `flutter pub get`. Then run `flutter run` in `example/`. The sample includes HTTP and GraphQL actions, a live Flutter socket, and a local WebView storefront with mock sign-in, token refresh, and console output. Use the Android launch target for the embedded WebView demo.
+From the repository root, run `dart tool/bootstrap.dart` to generate local package overrides. Then run `flutter pub get` and `flutter run` in `example/`. Local overrides are ignored by Git and hosted dependency declarations stay in each package's pubspec. The sample includes HTTP and GraphQL actions, a live Flutter socket, and a local WebView storefront with mock sign-in, token refresh, and console output. Use the Android launch target for the embedded WebView demo.
 
-[Sample and local fixture instructions](example/README.md) · [API reference](https://pub.dev/documentation/echo_network_inspector/latest/)
+[Runnable quick start](https://pub.dev/packages/echo_network_inspector/example) · [API reference](https://pub.dev/documentation/echo_network_inspector/latest/)

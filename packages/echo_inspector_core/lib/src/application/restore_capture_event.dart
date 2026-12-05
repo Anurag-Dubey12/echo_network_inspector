@@ -1,0 +1,58 @@
+import '../domain/network_event.dart';
+import '../domain/network_trace.dart';
+import 'capture_sanitizer.dart';
+
+/// Applies today's capture policy before a stored event reenters live history.
+NetworkEvent restoreCaptureEvent(
+  NetworkEvent event,
+  CaptureSanitizer sanitizer, {
+  required bool capturePayloads,
+}) {
+  final url = Uri.tryParse(event.url ?? '');
+  final trace = event.trace;
+  var incomplete = event.payloadIncomplete == true ||
+      !capturePayloads && event.payload != null;
+  String? mediaType;
+  for (final field in event.headers.entries) {
+    if (field.key.toLowerCase() == 'content-type') {
+      mediaType = field.value;
+      break;
+    }
+  }
+  final preview = capturePayloads
+      ? sanitizer.payload(
+          event.payload,
+          mediaType,
+          onIncomplete: () => incomplete = true,
+        )
+      : null;
+  return NetworkEvent(
+    id: event.id,
+    session: event.session,
+    time: event.time,
+    source: event.source,
+    protocol: event.protocol,
+    phase: event.phase,
+    label: sanitizer.label(event.label),
+    url: event.url == null || url == null ? null : sanitizer.url(url),
+    trace: trace == null
+        ? null
+        : NetworkTrace(trace.id, sanitizer.label(trace.label)),
+    // Older snapshots lack the source field for a name. An app may now use
+    // stricter rules for any name key, so carry only names safe under all three.
+    socketEventName: event.socketEventName == null
+        ? null
+        : sanitizer.restoredSocketEventName(event.socketEventName!),
+    statusCode: event.statusCode,
+    graphQlOutcome: event.graphQlOutcome,
+    elapsed: event.elapsed,
+    headersElapsed: event.headersElapsed,
+    streamElapsed: event.streamElapsed,
+    client: event.client == null ? null : sanitizer.label(event.client!),
+    bodyBytes: event.bodyBytes,
+    headers: sanitizer.headers(event.headers),
+    details: event.details == null ? null : sanitizer.details(event.details!),
+    payload: preview,
+    payloadIncomplete: incomplete,
+  );
+}

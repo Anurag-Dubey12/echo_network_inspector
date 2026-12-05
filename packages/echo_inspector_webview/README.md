@@ -8,7 +8,7 @@ Capture fetch and XHR, WebSocket activity, and console events from embedded WebV
 flutter pub add echo_inspector_core echo_inspector_webview webview_flutter
 ```
 
-Requires Flutter 3.44 and Dart 3.12 or newer. Use the same `EchoNetworkInspector` instance as your other adapters to see all traffic in one timeline.
+Requires Flutter 3.24 and Dart 3.5 or newer. Use the same `EchoNetworkInspector` instance as your other adapters to see all traffic in one timeline.
 
 ## Attach to a WebView controller
 

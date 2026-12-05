@@ -14,11 +14,13 @@ class ShareCaptureButton extends StatefulWidget {
     required this.events,
     required this.fileName,
     required this.label,
+    this.jsonFileLabel = 'Share JSON file',
   });
 
   final List<NetworkEvent> Function() events;
   final String fileName;
   final String label;
+  final String jsonFileLabel;
 
   @override
   State<ShareCaptureButton> createState() => _ShareCaptureButtonState();
@@ -29,47 +31,51 @@ class _ShareCaptureButtonState extends State<ShareCaptureButton> {
 
   @override
   Widget build(BuildContext context) => PopupMenuButton<CaptureShareAction>(
-    tooltip: widget.label,
-    enabled: !_sharing,
-    onSelected: _share,
-    icon: DecoratedBox(
-      decoration: ShapeDecoration(
-        color: Theme.of(context).colorScheme.secondaryContainer,
-        shape: const CircleBorder(),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(7),
-        child: Icon(
-          Icons.ios_share_rounded,
-          size: 18,
-          color: Theme.of(context).colorScheme.onSecondaryContainer,
+        tooltip: widget.label,
+        enabled: !_sharing,
+        onSelected: _share,
+        icon: DecoratedBox(
+          decoration: ShapeDecoration(
+            color: Theme.of(context).colorScheme.secondaryContainer,
+            shape: const CircleBorder(),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(7),
+            child: Icon(
+              Icons.ios_share_rounded,
+              size: 18,
+              color: Theme.of(context).colorScheme.onSecondaryContainer,
+            ),
+          ),
         ),
-      ),
-    ),
-    itemBuilder: (_) => const [
-      PopupMenuItem(
-        value: CaptureShareAction.report,
-        child: Text('Share report'),
-      ),
-      PopupMenuItem(
-        value: CaptureShareAction.reportFile,
-        child: Text('Share report file (.txt)'),
-      ),
-      PopupMenuItem(
-        value: CaptureShareAction.copyReport,
-        child: Text('Copy report'),
-      ),
-      PopupMenuDivider(),
-      PopupMenuItem(
-        value: CaptureShareAction.json,
-        child: Text('Share JSON text'),
-      ),
-      PopupMenuItem(
-        value: CaptureShareAction.jsonFile,
-        child: Text('Share JSON file'),
-      ),
-    ],
-  );
+        itemBuilder: (_) => [
+          const PopupMenuItem(
+            value: CaptureShareAction.report,
+            child: Text('Share report'),
+          ),
+          const PopupMenuItem(
+            value: CaptureShareAction.reportFile,
+            child: Text('Share report file (.txt)'),
+          ),
+          const PopupMenuItem(
+            value: CaptureShareAction.copyReport,
+            child: Text('Copy report'),
+          ),
+          const PopupMenuDivider(),
+          const PopupMenuItem(
+            value: CaptureShareAction.json,
+            child: Text('Share JSON text'),
+          ),
+          PopupMenuItem(
+            value: CaptureShareAction.jsonFile,
+            child: Text(widget.jsonFileLabel),
+          ),
+          const PopupMenuItem(
+            value: CaptureShareAction.harFile,
+            child: Text('Share HTTP archive (.har)'),
+          ),
+        ],
+      );
 
   Future<void> _share(CaptureShareAction action) async {
     final events = widget.events();
@@ -78,11 +84,11 @@ class _ShareCaptureButtonState extends State<ShareCaptureButton> {
       return;
     }
 
-    final asFile =
+    final har = action == CaptureShareAction.harFile;
+    final asFile = har ||
         action == CaptureShareAction.reportFile ||
         action == CaptureShareAction.jsonFile;
-    final json =
-        action == CaptureShareAction.json ||
+    final json = action == CaptureShareAction.json ||
         action == CaptureShareAction.jsonFile;
     final box = context.findRenderObject();
     final origin = box is RenderBox && box.hasSize
@@ -90,11 +96,19 @@ class _ShareCaptureButtonState extends State<ShareCaptureButton> {
         : null;
     setState(() => _sharing = true);
     try {
-      final content = json
-          ? encodeEchoTrace(events, pretty: true)
-          : await _formatReport(events);
+      final content = switch (action) {
+        CaptureShareAction.harFile => encodeEchoHar(events),
+        CaptureShareAction.json ||
+        CaptureShareAction.jsonFile =>
+          encodeEchoTrace(events, pretty: true),
+        _ => await _formatReport(events),
+      };
       if (!mounted) return;
-      final copied = json ? 'JSON copied' : 'Report copied';
+      final copied = har
+          ? 'HAR copied'
+          : json
+              ? 'JSON copied'
+              : 'Report copied';
       if (action == CaptureShareAction.copyReport || kIsWeb && !asFile) {
         await _copy(content, copied);
         return;
@@ -104,8 +118,11 @@ class _ShareCaptureButtonState extends State<ShareCaptureButton> {
           content,
           fileName: json
               ? widget.fileName
-              : widget.fileName.replaceFirst(RegExp(r'\.json$'), '.txt'),
-          mimeType: json ? 'application/json' : 'text/plain',
+              : widget.fileName.replaceFirst(
+                  RegExp(r'\.json$'),
+                  har ? '.har' : '.txt',
+                ),
+          mimeType: json || har ? 'application/json' : 'text/plain',
           asFile: asFile,
           origin: origin,
         );

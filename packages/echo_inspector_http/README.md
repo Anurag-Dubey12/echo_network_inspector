@@ -8,7 +8,7 @@ Capture HTTP traffic through a standard `package:http` client.
 flutter pub add http echo_inspector_core echo_inspector_http
 ```
 
-Requires Dart 3.12 and Flutter 3.44 or newer.
+Requires Dart 3.5 and Flutter 3.24 or newer.
 
 ## Quick start
 

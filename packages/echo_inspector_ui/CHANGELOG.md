@@ -1,3 +1,20 @@
+## 0.2.2
+
+- Compare live and reopened JSON flows, with counts for added, removed, failed, and slower requests.
+- Show before-and-after status and duration, support swapping runs, and open matched requests in the detailed diff.
+
+## 0.2.1
+
+- Honor the core `showOverlayBubble` setting without disabling capture.
+- Search by flow label with `flow:` and scope Traffic, Waterfall, and Statistics to a single run.
+- Share a selected flow as an ECHO capture that can be reopened.
+
+## 0.2.0
+
+- Support Dart 3.5 and Flutter 3.24.
+- Add repeated-traffic insights and opt-in replay from live call details.
+
 ## 0.1.0
 
+- Show dropped traffic counts, support payload-independent socket name search, and share sanitized HAR files.
 - Inspector screens, overlay, search, JSON payload viewer, comparison, waterfall, statistics, and sharing.

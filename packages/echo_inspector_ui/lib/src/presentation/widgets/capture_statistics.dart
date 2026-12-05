@@ -4,31 +4,36 @@ import 'package:flutter/material.dart';
 
 import '../models/inspection_entry.dart';
 import 'capture_distribution.dart';
+import '../models/traffic_insight.dart';
+import 'traffic_insights.dart';
 
 /// Summarizes captured HTTP outcomes, request timings, and stream timings.
 class CaptureStatistics extends StatelessWidget {
-  const CaptureStatistics({super.key, required this.entries});
+  const CaptureStatistics({
+    super.key,
+    required this.entries,
+    required this.onOpen,
+  });
 
   final List<InspectionEntry> entries;
+  final ValueChanged<InspectionEntry> onOpen;
 
   @override
   Widget build(BuildContext context) {
     final calls = entries.where((entry) => entry.isHttp).toList();
-    final completed = calls
-        .where((call) => !call.pending && !call.cancelled)
-        .toList();
+    final completed =
+        calls.where((call) => !call.pending && !call.cancelled).toList();
     final outcomeKnown = completed.where(
       (call) => !call.graphQlOutcomeUnavailable,
     );
-    final timings =
-        completed
-            .where(
-              (call) => call.event.protocol != NetworkProtocol.serverSentEvents,
-            )
-            .map((call) => call.duration?.inMicroseconds)
-            .nonNulls
-            .toList()
-          ..sort();
+    final timings = completed
+        .where(
+          (call) => call.event.protocol != NetworkProtocol.serverSentEvents,
+        )
+        .map((call) => call.duration?.inMicroseconds)
+        .nonNulls
+        .toList()
+      ..sort();
     final average = timings.isEmpty
         ? null
         : timings.reduce((a, b) => a + b) ~/ timings.length;
@@ -57,18 +62,18 @@ class CaptureStatistics extends StatelessWidget {
       final label = call.pending
           ? 'Pending'
           : call.cancelled
-          ? 'Cancelled'
-          : call.event.graphQlOutcome == GraphQlOutcome.failure
-          ? 'GraphQL error'
-          : call.partial && !call.failed
-          ? 'GraphQL partial'
-          : call.graphQlOutcomeUnavailable
-          ? 'GraphQL outcome unavailable'
-          : call.failed && (status ?? 0) < 400
-          ? 'Transport error'
-          : status == null
-          ? 'Unavailable'
-          : '${status ~/ 100}xx';
+              ? 'Cancelled'
+              : call.event.graphQlOutcome == GraphQlOutcome.failure
+                  ? 'GraphQL error'
+                  : call.partial && !call.failed
+                      ? 'GraphQL partial'
+                      : call.graphQlOutcomeUnavailable
+                          ? 'GraphQL outcome unavailable'
+                          : call.failed && (status ?? 0) < 400
+                              ? 'Transport error'
+                              : status == null
+                                  ? 'Unavailable'
+                                  : '${status ~/ 100}xx';
       statuses.update(label, (n) => n + 1, ifAbsent: () => 1);
       methods.update(call.event.label, (n) => n + 1, ifAbsent: () => 1);
     }
@@ -131,6 +136,7 @@ class CaptureStatistics extends StatelessWidget {
             counts: methods,
             total: calls.length,
           ),
+          TrafficInsights(insights: findTrafficInsights(calls), onOpen: onOpen),
         ],
       ],
     );

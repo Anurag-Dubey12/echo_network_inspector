@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../application/graphql_outcome_classifier.dart';
+import '../application/socket_event_fields.dart';
 import '../domain/enums/graphql_outcome.dart';
 import '../domain/enums/network_phase.dart';
 import '../domain/enums/network_protocol.dart';
@@ -66,9 +67,9 @@ NetworkEvent _decodeEvent(Object? value) {
   final outcome = value['graphQlOutcome'] != null
       ? _readEnum(GraphQlOutcome.values, value, 'graphQlOutcome')
       : protocol == NetworkProtocol.graphQl &&
-            (phase == NetworkPhase.response || phase == NetworkPhase.error)
-      ? classifyGraphQlResponse(payload, 32768)
-      : null;
+              (phase == NetworkPhase.response || phase == NetworkPhase.error)
+          ? classifyGraphQlResponse(payload, 32768)
+          : null;
   if ((bodyBytes ?? 0) < 0 ||
       (headersElapsedUs ?? 0) < 0 ||
       (streamElapsedUs ?? 0) < 0) {
@@ -83,6 +84,10 @@ NetworkEvent _decodeEvent(Object? value) {
     protocol: protocol,
     phase: phase,
     label: _required<String>(value, 'label'),
+    socketEventName: switch (_optional<String>(value, 'socketEventName')) {
+      final name? => validatedSocketEventName(name),
+      null => null,
+    },
     trace: trace == null
         ? null
         : NetworkTrace(

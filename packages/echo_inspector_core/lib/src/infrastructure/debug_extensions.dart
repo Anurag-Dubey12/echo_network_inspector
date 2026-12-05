@@ -20,8 +20,8 @@ void attachEchoInspectorVmService(EchoNetworkInspector? inspector) {
   _registered = true;
 
   developer.registerExtension('ext.echoNetworkInspector.getEvents', (
-    _,
-    _,
+    method,
+    parameters,
   ) async {
     final events = _current?.events ?? const <NetworkEvent>[];
     try {
@@ -33,7 +33,8 @@ void attachEchoInspectorVmService(EchoNetworkInspector? inspector) {
       );
     }
   });
-  developer.registerExtension('ext.echoNetworkInspector.clear', (_, _) async {
+  developer.registerExtension('ext.echoNetworkInspector.clear',
+      (method, parameters) async {
     _current?.clear();
     return developer.ServiceExtensionResponse.result('{"ok":true}');
   });

@@ -4,6 +4,8 @@ Run live requests through the same adapters used by the package. The sample foll
 
 ## Run the live sample
 
+In a Git checkout, run `dart tool/bootstrap.dart` from the repository root to link local packages. When using the published archive, the example resolves its dependencies from pub.dev. Run `flutter pub get` from `example/` before launching the app.
+
 Open the package root in VS Code and launch **Echo sample · selected device** on Android, or select **Echo sample · Chrome**. From this directory you can also use:
 
 ```powershell
@@ -33,6 +35,17 @@ In **Embedded WebView**, sign in with the prefilled demo account. **Load orders*
 On the bundled WebView page, enter an event name such as `order.updated` and tap **Send event**, or tap **Send random events** to send three different names over one connection. The page lists **Sent** and **Received** names, including the server's `server.ready` event and a `server.<event name>` reply for each message. In ECHO, look for rows such as **Sent · order.updated** and **Received · server.order.updated**. Search `source:webview event:order.updated phase:received` to find replies. Open **Payload** to inspect the full captured message.
 
 Tap **Run page checks** to try mock JSON sign-in, Bearer and Basic authorization, API keys, cookies, URL-encoded forms, query tokens, 401 and 404 responses, binary and event-stream responses, and structured console logs. Search for `source:webview` in Traffic to find them. HttpOnly cookies are verified on the fixture server. Chrome runs the Flutter-side checks.
+
+## Try a Dio checkout flow
+
+1. Tap **Run checkout** in the **Dio checkout** row. It reads a simulated cart and submits a simulated order through one Dio client. Each tap starts a distinct flow labeled **Checkout**.
+2. Tap **Inspect checkout flow** to open that run, or open ECHO from its bubble and search `flow:checkout`. From a result’s **Overview**, tap **View this flow** to select just that run.
+3. Tap **Share this flow → Share this flow (.json)** and save the file. The order body contains a dummy `token` you can check for redaction.
+4. In ECHO, tap **Open capture** and choose the saved JSON. The imported view shows just the selected checkout’s retained calls. Run checkout twice to confirm the file excludes the other run.
+
+The public demo uses JSONPlaceholder. The local fixture uses `/orders` for both calls.
+
+To compare runs, run checkout again and open **Inspect checkout flow**. Tap **Compare flows** and select the earlier run or open its saved JSON. You can also reopen the saved JSON from **Open capture** and choose a live checkout run from its **Compare flows** button. Use **Swap flows** if you opened the newer run first.
 
 ## Check redaction
 

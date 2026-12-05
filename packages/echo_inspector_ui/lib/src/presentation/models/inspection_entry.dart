@@ -10,7 +10,8 @@ final class InspectionEntry {
   final NetworkEvent? request;
 
   /// The application event name in a captured WebSocket message, if present.
-  late final String? socketEventName = _socketEventName(event);
+  late final String? socketEventName =
+      event.socketEventName ?? _socketEventName(event);
 
   bool get isHttp => event.isHttpExchange;
   bool get pending => isHttp && event.phase == NetworkPhase.request;
@@ -49,10 +50,10 @@ final class InspectionEntry {
   String get origin => uri?.host ?? '';
 
   bool? get usesTls => switch (uri?.scheme) {
-    'https' || 'wss' => true,
-    'http' || 'ws' => false,
-    _ => null,
-  };
+        'https' || 'wss' => true,
+        'http' || 'ws' => false,
+        _ => null,
+      };
 }
 
 String? _socketEventName(NetworkEvent event) {
@@ -93,8 +94,7 @@ String? capturedHeader(NetworkEvent? event, String name) {
 
 /// Uses the observed body length, or the declared length when available.
 String? capturedBodySize(NetworkEvent? event) {
-  final size =
-      event?.bodyBytes ??
+  final size = event?.bodyBytes ??
       int.tryParse(capturedHeader(event, 'content-length') ?? '');
   if (size == null || size < 0) return null;
   if (size < 1024) return '$size B';
@@ -126,17 +126,17 @@ List<InspectionEntry> buildInspectionEntries(List<NetworkEvent> events) {
 }
 
 String phaseLabel(NetworkPhase phase) => switch (phase) {
-  NetworkPhase.request => 'Request',
-  NetworkPhase.response => 'Response',
-  NetworkPhase.connecting => 'Connecting',
-  NetworkPhase.opened => 'Opened',
-  NetworkPhase.sent => 'Sent',
-  NetworkPhase.received => 'Received',
-  NetworkPhase.closed => 'Closed',
-  NetworkPhase.error => 'Error',
-  NetworkPhase.console => 'Console',
-  NetworkPhase.cancelled => 'Cancelled',
-};
+      NetworkPhase.request => 'Request',
+      NetworkPhase.response => 'Response',
+      NetworkPhase.connecting => 'Connecting',
+      NetworkPhase.opened => 'Opened',
+      NetworkPhase.sent => 'Sent',
+      NetworkPhase.received => 'Received',
+      NetworkPhase.closed => 'Closed',
+      NetworkPhase.error => 'Error',
+      NetworkPhase.console => 'Console',
+      NetworkPhase.cancelled => 'Cancelled',
+    };
 
 /// Advances an open HTTP exchange without changing the selected request.
 /// A later request sharing the session starts a different exchange.
