@@ -11,7 +11,7 @@ dependencies:
     sdk: flutter
   dio: ^5.9.0
   echo_inspector_core: ^0.2.1
-  echo_inspector_ui: ^0.2.2
+  echo_inspector_ui: ^0.2.3
   echo_inspector_dio: ^0.2.0
   echo_inspector_http: ^0.2.0
   echo_inspector_websocket: ^0.2.0

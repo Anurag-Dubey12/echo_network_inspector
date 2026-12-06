@@ -1,3 +1,8 @@
+## 0.4.1
+
+- Enable WebAssembly compatibility for capture sharing and report metadata.
+- On the web, share files through the browser when available or download them.
+
 ## 0.4.0
 
 - Compare two checkout flows, including runs reopened from an ECHO JSON export.

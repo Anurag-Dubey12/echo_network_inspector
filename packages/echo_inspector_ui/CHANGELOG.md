@@ -1,3 +1,8 @@
+## 0.2.3
+
+- Support Wasm builds with browser file sharing and download fallback.
+- Read report metadata through the registered platform implementation.
+
 ## 0.2.2
 
 - Compare live and reopened JSON flows, with counts for added, removed, failed, and slower requests.

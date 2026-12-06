@@ -260,6 +260,8 @@ Use **Share HTTP archive (.har)** to export HTTP and GraphQL exchanges for HAR-c
 
 ECHO capture JSON supports up to 32 MiB and 20,000 events. For larger captures, share an individual session or a text report. On macOS, enable the [file selector entitlement](https://pub.dev/packages/file_selector#setup) to open files. For programmatic JSON export, import, and debug VM Service access, use `package:echo_inspector_core/diagnostics.dart`.
 
+On Web, including Wasm builds, text can be copied to the clipboard. Attachment actions use the browser share sheet when available and download the file when sharing is unavailable.
+
 ## Release checks
 
 GitHub Actions checks the minimum supported Flutter SDK and current stable on pushes and pull requests. A version tag beginning with `v` or a manual workflow run also validates every publishable package with `flutter pub publish --dry-run`. Release the core first, then the UI and adapters, and finally the umbrella package.
