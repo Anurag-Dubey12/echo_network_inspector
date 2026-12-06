@@ -1,3 +1,8 @@
+## 0.4.2
+
+- Use one EchoInspector instance for capture and the floating counter.
+- Attach the counter through the app navigator key and update the Dio quick start and example.
+
 ## 0.4.1
 
 - Enable WebAssembly compatibility for capture sharing and report metadata.

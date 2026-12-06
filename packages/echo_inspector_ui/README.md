@@ -36,21 +36,18 @@ Open a flow and choose **Compare flows**. Pick another live run or open a saved 
 
 ## Keep a floating launcher
 
-Pass the app's navigator key and use the same inspector your adapters record into. Set `showOverlayBubble: false` on that inspector to hide the counter while capture continues.
+ECHO attaches the counter when the app navigator mounts. Use the same inspector your adapters record into. Set `showOverlayBubble: false` on that inspector to hide the counter while capture continues.
 
 ```dart
-final navigatorKey = GlobalKey<NavigatorState>();
+final inspector = EchoInspector(showOverlayBubble: true);
 
-Widget buildApp(EchoNetworkInspector inspector, Widget home) => MaterialApp(
-  navigatorKey: navigatorKey,
-  builder: (_, child) => EchoInspectorOverlay(
-    inspector: inspector,
-    navigatorKey: navigatorKey,
-    child: child!,
-  ),
+Widget buildApp(Widget home) => MaterialApp(
+  navigatorKey: inspector.navigatorKey,
   home: home,
 );
 ```
+
+Pass `navigatorKey: existingKey` to `EchoInspector` if your app already owns a key. Dispose the inspector when its owner is finished.
 
 The counter shows unfiltered retained traffic. Press and hold it to reveal circular shortcuts for **Statistics** and **Clear traffic**. Tap **×** to collapse them. Use `showWhenEmpty: false` to display it after the first capture. Use **Share capture** for a text report, ECHO JSON, or sanitized HTTP HAR. Use **Open capture** to review saved ECHO JSON. For macOS file access, see the [file selector setup](https://pub.dev/packages/file_selector#setup).
 

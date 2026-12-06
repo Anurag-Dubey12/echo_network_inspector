@@ -1,3 +1,8 @@
+## 0.2.4
+
+- Add EchoInspector with a navigator key that attaches and disposes the floating counter automatically.
+- Support reusing an existing navigator key and hiding the counter until the first capture.
+
 ## 0.2.3
 
 - Support Wasm builds with browser file sharing and download fallback.

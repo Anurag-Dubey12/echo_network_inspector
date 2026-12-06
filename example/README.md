@@ -1,6 +1,6 @@
 # ECHO Inspector sample
 
-Run live requests through the same adapters used by the package. The sample follows the device theme and needs an internet connection for the public endpoints.
+Run live requests through the same adapters used by the package. The example uses one `EchoInspector` for capture and supplies its `navigatorKey` to attach the floating counter. The sample follows the device theme and needs an internet connection for the public endpoints.
 
 ## Run the live sample
 

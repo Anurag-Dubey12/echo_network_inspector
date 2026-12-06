@@ -1,4 +1,3 @@
-import 'package:echo_inspector_core/echo_inspector_core.dart';
 import 'package:echo_inspector_ui/echo_inspector_ui.dart';
 import 'package:flutter/material.dart';
 
@@ -19,8 +18,7 @@ class EchoSampleApp extends StatefulWidget {
 }
 
 class _EchoSampleAppState extends State<EchoSampleApp> {
-  final _navigatorKey = GlobalKey<NavigatorState>();
-  final _inspector = EchoNetworkInspector(
+  final _inspector = EchoInspector(
     enabled: true,
     showOverlayBubble: true,
     capturePlainText: true,
@@ -48,18 +46,13 @@ class _EchoSampleAppState extends State<EchoSampleApp> {
   @override
   Widget build(BuildContext context) => MaterialApp(
     debugShowCheckedModeBanner: false,
-    navigatorKey: _navigatorKey,
+    navigatorKey: _inspector.navigatorKey,
     title: 'ECHO Inspector Sample',
     themeMode: ThemeMode.system,
     theme: ThemeData(colorSchemeSeed: const Color(0xff16695a)),
     darkTheme: ThemeData(
       colorSchemeSeed: const Color(0xff16695a),
       brightness: Brightness.dark,
-    ),
-    builder: (context, child) => EchoInspectorOverlay(
-      inspector: _inspector,
-      navigatorKey: _navigatorKey,
-      child: child!,
     ),
     home: DemoPage(
       inspector: _inspector,

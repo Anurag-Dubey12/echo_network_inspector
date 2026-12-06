@@ -3,22 +3,60 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('navigator attachment follows remounts and can be disposed', (
+    tester,
+  ) async {
+    final key = GlobalKey<NavigatorState>();
+    final inspector = EchoInspector(showOverlayBubble: true, navigatorKey: key);
+    expect(inspector.navigatorKey, same(key));
+    final launcher = find.byKey(const ValueKey('echo-inspector-launcher'));
+
+    Widget app() => MaterialApp(
+          navigatorKey: key,
+          home: const Scaffold(body: Text('Sample')),
+        );
+
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+    expect(launcher.hitTestable(), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    expect(launcher, findsNothing);
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+    expect(launcher.hitTestable(), findsOneWidget);
+
+    inspector.record(
+      session: inspector.newSession(),
+      source: NetworkSource.http,
+      phase: NetworkPhase.response,
+      label: 'GET',
+      statusCode: 200,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(launcher);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Statistics'));
+    await tester.pumpAndSettle();
+    expect(find.text('HTTP calls'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(launcher.hitTestable(), findsOneWidget);
+    inspector.dispose();
+    await tester.pumpAndSettle();
+    expect(launcher, findsNothing);
+  });
+
   testWidgets('hiding the bubble keeps capture and manual access available', (
     tester,
   ) async {
-    final inspector = EchoNetworkInspector(showOverlayBubble: false);
+    final inspector = EchoInspector(showOverlayBubble: false);
     addTearDown(inspector.dispose);
-    final navigatorKey = GlobalKey<NavigatorState>();
     final launcher = find.byKey(const ValueKey('echo-inspector-launcher'));
 
     await tester.pumpWidget(
       MaterialApp(
-        navigatorKey: navigatorKey,
-        builder: (_, child) => EchoInspectorOverlay(
-          inspector: inspector,
-          navigatorKey: navigatorKey,
-          child: child!,
-        ),
+        navigatorKey: inspector.navigatorKey,
         home: Scaffold(
           body: Builder(
             builder: (context) => TextButton(
@@ -56,9 +94,8 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      final inspector = EchoNetworkInspector();
+      final inspector = EchoInspector();
       addTearDown(inspector.dispose);
-      final navigatorKey = GlobalKey<NavigatorState>();
       final launcher = find.byKey(const ValueKey('echo-inspector-launcher'));
       inspector.record(
         session: inspector.newSession(),
@@ -70,15 +107,11 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
-          navigatorKey: navigatorKey,
-          builder: (_, child) => EchoInspectorOverlay(
-            inspector: inspector,
-            navigatorKey: navigatorKey,
-            child: child!,
-          ),
+          navigatorKey: inspector.navigatorKey,
           home: const Scaffold(body: Text('Sample')),
         ),
       );
+      await tester.pumpAndSettle();
 
       Future<void> holdLauncher() async {
         await tester.longPress(launcher);

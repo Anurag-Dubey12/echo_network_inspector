@@ -43,32 +43,31 @@ class EchoInspectorOverlay extends StatefulWidget {
 class _EchoInspectorOverlayState extends State<EchoInspectorOverlay> {
   MaterialPageRoute<void>? _inspectorRoute;
   Alignment? _dragPosition;
-  final _selectedPanel = ValueNotifier(InspectorPanel.traffic);
+  ValueNotifier<InspectorPanel>? _selectedPanel;
   bool _showingActions = false;
-
-  @override
-  void dispose() {
-    _selectedPanel.dispose();
-    super.dispose();
-  }
 
   Future<void> _open({InspectorPanel? panel}) async {
     final navigator = widget.navigatorKey.currentState;
     if (navigator == null) return;
     if (_inspectorRoute case final active? when active.isActive) {
       navigator.popUntil((route) => identical(route, active));
-      if (panel != null) _selectedPanel.value = panel;
+      if (panel != null) _selectedPanel?.value = panel;
       return;
     }
-    _selectedPanel.value = panel ?? InspectorPanel.traffic;
+    final inspector = widget.inspector;
+    final selectedPanel = ValueNotifier(panel ?? InspectorPanel.traffic);
     final route = MaterialPageRoute<void>(
       builder: (_) => InspectorWorkspace.live(
-        widget.inspector,
-        selectedPanel: _selectedPanel,
+        inspector,
+        selectedPanel: selectedPanel,
       ),
     );
     _inspectorRoute = route;
-    await navigator.push(route);
+    _selectedPanel = selectedPanel;
+    final popped = navigator.push(route);
+    // The inspector route may outlive the launcher or its pop animation.
+    unawaited(route.completed.whenComplete(selectedPanel.dispose));
+    await popped;
     if (identical(_inspectorRoute, route)) _inspectorRoute = null;
   }
 

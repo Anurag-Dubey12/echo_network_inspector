@@ -35,7 +35,7 @@ On older Android projects, match the Gradle, Android Gradle Plugin, and Java req
 
 ### 1. Install ECHO and the adapter you need
 
-For Dio with the in-app viewer, run this from your Flutter app. The floating bubble setting and flow controls require core and UI 0.2.1 or newer.
+For Dio with the in-app viewer, run this from your Flutter app. The single-instance setup below requires ECHO UI 0.2.4 or newer.
 
 ```sh
 flutter pub add dio echo_inspector_core echo_inspector_dio echo_inspector_ui
@@ -47,37 +47,30 @@ Use one inspector for the clients you want to see together. Attach the intercept
 
 ```dart
 import 'package:dio/dio.dart';
-import 'package:echo_inspector_core/echo_inspector_core.dart';
 import 'package:echo_inspector_dio/echo_inspector_dio.dart';
 import 'package:echo_inspector_ui/echo_inspector_ui.dart';
 import 'package:flutter/material.dart';
 
-final inspector = EchoNetworkInspector(showOverlayBubble: true);
+final inspector = EchoInspector(showOverlayBubble: true);
 final dio = Dio()..interceptors.add(InspectorDioInterceptor(inspector));
-final navigatorKey = GlobalKey<NavigatorState>();
 ```
 
-### 3. Mount the floating counter
+### 3. Pass the navigator key
 
-Use the same navigator key in your app and the overlay. Tap the counter to open Traffic after making a request through Dio.
+ECHO attaches the counter when the app navigator mounts. Tap the counter to open Traffic after making a request through Dio.
 
 ```dart
 Widget buildApp(Widget home) => MaterialApp(
-  navigatorKey: navigatorKey,
-  builder: (_, child) => EchoInspectorOverlay(
-    inspector: inspector,
-    navigatorKey: navigatorKey,
-    child: child!,
-  ),
+  navigatorKey: inspector.navigatorKey,
   home: home,
 );
 ```
 
-Set `showOverlayBubble: false` to hide the counter while continuing to capture traffic. For a button or menu, call `showEchoNetworkInspector(context, inspector)` from a context below the navigator. Use `showWhenEmpty: false` on the overlay to reveal the counter after the first capture.
+Set `showOverlayBubble: false` to hide the counter while continuing to capture traffic. For a button or menu, call `showEchoNetworkInspector(context, inspector)` from a context below the navigator. Pass `showWhenEmpty: false` to `EchoInspector` to reveal the counter after the first capture.
 
 The counter shows retained Traffic entries. Each HTTP exchange counts once, and socket messages and WebView console events count separately. Hold the counter for **Statistics** and **Clear traffic**. Tap **×** to close the shortcuts.
 
-Keep the inspector and the instrumented client alive for the app or feature that owns them. Close the client and dispose the inspector when that owner is finished.
+Keep the inspector and the instrumented client alive for the app or feature that owns them. When that owner is finished, close the client and dispose the inspector.
 
 See the [runnable Dio checkout example](https://pub.dev/packages/echo_network_inspector/example) for a complete Flutter app.
 
