@@ -26,6 +26,7 @@ class EchoNetworkInspector extends ChangeNotifier {
   EchoNetworkInspector({
     this.enabled = kDebugMode,
     this.showOverlayBubble = true,
+    this.showSensitiveValues = true,
     this.maxEvents = 500,
     this.maxPayloadBytes = 8192,
     this.capturePayloads = true,
@@ -44,6 +45,14 @@ class EchoNetworkInspector extends ChangeNotifier {
       capturePlainText: capturePlainText,
       sensitiveKeys: sensitiveKeys,
     );
+    _displaySanitizer = showSensitiveValues && enabled
+        ? CaptureSanitizer(
+            maxPayloadBytes: maxPayloadBytes,
+            capturePlainText: capturePlainText,
+            sensitiveKeys: sensitiveKeys,
+            redactSensitiveValues: false,
+          )
+        : null;
   }
 
   final bool enabled;
@@ -53,13 +62,18 @@ class EchoNetworkInspector extends ChangeNotifier {
   /// Turning this off leaves network capture and manual inspector access active.
   final bool showOverlayBubble;
 
+  /// Shows sensitive headers and body fields in live inspector details.
+  ///
+  /// ECHO copy actions, exports, replay and saved history use redacted events.
+  final bool showSensitiveValues;
+
   /// Maximum retained rows. An HTTP exchange counts as one row.
   final int maxEvents;
   final int maxPayloadBytes;
   final bool capturePayloads;
   final bool capturePlainText;
 
-  /// Optional app transport. ECHO never keeps a copy of raw credentials.
+  /// Optional app transport. Replay uses the redacted capture.
   final EchoReplayHandler? replayHandler;
   final bool allowReplayMutations;
   int _restoredThrough = -1;
@@ -67,6 +81,9 @@ class EchoNetworkInspector extends ChangeNotifier {
   bool _openingHistory = false;
   late final CaptureTimeline _timeline;
   late final CaptureSanitizer _sanitizer;
+  late final CaptureSanitizer? _displaySanitizer;
+  var _displayPreviews =
+      Expando<({Map<String, String>? headers, String? payload})>();
   final Object _traceKey = Object();
   int _sequence = 0;
   bool _disposed = false;
@@ -76,6 +93,14 @@ class EchoNetworkInspector extends ChangeNotifier {
 
   /// A snapshot of the capture history, ordered from oldest to newest.
   List<NetworkEvent> get events => _timeline.events;
+
+  /// Header values for a live detail page. Use [events] for exports.
+  Map<String, String> headersForDisplay(NetworkEvent event) =>
+      _displayPreviews[event]?.headers ?? event.headers;
+
+  /// Body preview for a live detail page. Use [events] for exports.
+  String? payloadForDisplay(NetworkEvent event) =>
+      _displayPreviews[event]?.payload ?? event.payload;
 
   /// Rows evicted since capture started or traffic was last cleared.
   int get droppedEntries => _timeline.droppedEntries;
@@ -243,39 +268,53 @@ class EchoNetworkInspector extends ChangeNotifier {
             onIncomplete: () => payloadIncomplete = true,
           )
         : null;
-    _timeline.add(
-      NetworkEvent(
-        id: ++_sequence,
-        session: session,
-        time: DateTime.now(),
-        source: source,
-        protocol: eventProtocol,
-        trace: activeTrace == null || traceLabel == activeTrace.label
-            ? activeTrace
-            : NetworkTrace(activeTrace.id, traceLabel!),
-        phase: phase,
-        label: _sanitizer.label(label),
-        socketEventName: eventProtocol == NetworkProtocol.webSocket &&
-                (phase == NetworkPhase.sent || phase == NetworkPhase.received)
-            ? _sanitizer.socketEventName(socketEventFields ?? payload)
-            : null,
-        url: uri == null ? null : _sanitizer.url(uri),
-        statusCode: statusCode,
-        graphQlOutcome: protocol == NetworkProtocol.graphQl &&
-                (phase == NetworkPhase.response || phase == NetworkPhase.error)
-            ? classifyGraphQlResponse(payload, maxPayloadBytes)
-            : null,
-        elapsed: elapsed,
-        headersElapsed: headersElapsed,
-        streamElapsed: streamElapsed,
-        client: client == null ? null : _sanitizer.label(client),
-        bodyBytes: bodyBytes,
-        headers: _sanitizer.headers(headers),
-        details: details == null ? null : _sanitizer.details(details),
-        payload: preview,
-        payloadIncomplete: payloadIncomplete,
-      ),
+    final event = NetworkEvent(
+      id: ++_sequence,
+      session: session,
+      time: DateTime.now(),
+      source: source,
+      protocol: eventProtocol,
+      trace: activeTrace == null || traceLabel == activeTrace.label
+          ? activeTrace
+          : NetworkTrace(activeTrace.id, traceLabel!),
+      phase: phase,
+      label: _sanitizer.label(label),
+      socketEventName: eventProtocol == NetworkProtocol.webSocket &&
+              (phase == NetworkPhase.sent || phase == NetworkPhase.received)
+          ? _sanitizer.socketEventName(socketEventFields ?? payload)
+          : null,
+      url: uri == null ? null : _sanitizer.url(uri),
+      statusCode: statusCode,
+      graphQlOutcome: protocol == NetworkProtocol.graphQl &&
+              (phase == NetworkPhase.response || phase == NetworkPhase.error)
+          ? classifyGraphQlResponse(payload, maxPayloadBytes)
+          : null,
+      elapsed: elapsed,
+      headersElapsed: headersElapsed,
+      streamElapsed: streamElapsed,
+      client: client == null ? null : _sanitizer.label(client),
+      bodyBytes: bodyBytes,
+      headers: _sanitizer.headers(headers),
+      details: details == null ? null : _sanitizer.details(details),
+      payload: preview,
+      payloadIncomplete: payloadIncomplete,
     );
+    if (_displaySanitizer case final display?) {
+      final displayHeaders =
+          event.headers.containsValue(CaptureSanitizer.redactedValue)
+              ? display.headers(headers)
+              : null;
+      final displayPayload =
+          preview?.contains(CaptureSanitizer.redactedValue) == true
+              ? display.payload(payload, contentType, onIncomplete: () {})
+              : null;
+      if (displayHeaders != null || displayPayload != null) {
+        // Keep live previews separate so they never enter storage or exports.
+        _displayPreviews[event] =
+            (headers: displayHeaders, payload: displayPayload);
+      }
+    }
+    _timeline.add(event);
     _history?.schedule(() => events);
     _scheduleNotification();
   }
@@ -284,6 +323,7 @@ class EchoNetworkInspector extends ChangeNotifier {
   void clear() {
     if (_disposed) return;
     _sequence++; // Invalidate a history read that started before this clear.
+    _displayPreviews = Expando();
     if (_timeline.clear()) _scheduleNotification();
     _history?.saveLater(const []);
   }
@@ -302,6 +342,7 @@ class EchoNetworkInspector extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _history?.finish(events);
+    _displayPreviews = Expando();
     _timeline.clear();
     super.dispose();
   }

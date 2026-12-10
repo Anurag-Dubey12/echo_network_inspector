@@ -9,9 +9,11 @@ final class CaptureSanitizer {
     required this.maxPayloadBytes,
     required this.capturePlainText,
     required Set<String> sensitiveKeys,
+    bool redactSensitiveValues = true,
   }) : _sensitiveKeys = {
-          for (final key in {..._defaultKeys, ...sensitiveKeys})
-            _normalize(key),
+          if (redactSensitiveValues)
+            for (final key in {..._defaultKeys, ...sensitiveKeys})
+              _normalize(key),
         };
 
   final int maxPayloadBytes;
@@ -22,7 +24,7 @@ final class CaptureSanitizer {
     return Map.unmodifiable({
       for (final entry in values.entries.take(64))
         _limit(entry.key, 128): _isSensitive(entry.key)
-            ? _redacted
+            ? redactedValue
             : _limit(_headerValue(entry.value), 512),
     });
   }
@@ -66,7 +68,7 @@ final class CaptureSanitizer {
     'code',
     'auth',
   };
-  static const _redacted = '[REDACTED]';
+  static const redactedValue = '[REDACTED]';
 
   static String _normalize(String key) =>
       key.toLowerCase().replaceAll(RegExp('[^a-z0-9]'), '');
@@ -77,7 +79,7 @@ final class CaptureSanitizer {
     try {
       final parameters = uri.queryParametersAll.map(
         (key, values) =>
-            MapEntry(key, _isSensitive(key) ? [_redacted] : values),
+            MapEntry(key, _isSensitive(key) ? [redactedValue] : values),
       );
       final safe = uri
           .replace(
@@ -144,7 +146,8 @@ final class CaptureSanitizer {
           return incomplete(
             _limit(
               Uri.splitQueryString(value).entries.map((entry) {
-                final safe = _isSensitive(entry.key) ? _redacted : entry.value;
+                final safe =
+                    _isSensitive(entry.key) ? redactedValue : entry.value;
                 return '${entry.key}=$safe';
               }).join('\n'),
               maxPayloadBytes,
@@ -194,8 +197,9 @@ final class CaptureSanitizer {
           }
           if (key.length > 128) onIncomplete();
           remaining -= key.length;
-          result[_limit(key, 128)] =
-              _isSensitive(key) ? _redacted : sanitize(entry.value, depth + 1);
+          result[_limit(key, 128)] = _isSensitive(key)
+              ? redactedValue
+              : sanitize(entry.value, depth + 1);
         }
         return result;
       }

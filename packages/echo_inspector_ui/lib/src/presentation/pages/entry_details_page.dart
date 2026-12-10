@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'package:echo_inspector_core/echo_inspector_core.dart';
-import 'package:echo_inspector_core/diagnostics.dart';
+import '../../infrastructure/capture_report.dart';
 import '../enums/timeline_selection.dart';
 import '../models/activity_query.dart';
 import '../models/inspection_entry.dart';
@@ -47,26 +47,8 @@ class EntryDetailsPage extends StatelessWidget {
               label: 'Share session',
             ),
             IconButton(
-              tooltip: 'Copy captured JSON',
-              onPressed: () async {
-                String message;
-                try {
-                  final json = encodeEchoTrace([
-                    if (entry.request case final request?) request,
-                    event,
-                  ], pretty: true);
-                  await Clipboard.setData(ClipboardData(text: json));
-                  message = 'Capture copied';
-                } on FormatException catch (error) {
-                  message = error.message;
-                } on PlatformException {
-                  message = 'Could not copy the capture';
-                }
-                if (!context.mounted) return;
-                ScaffoldMessenger.of(
-                  context,
-                ).showSnackBar(SnackBar(content: Text(message)));
-              },
+              tooltip: 'Copy ECHO report',
+              onPressed: () => _copyReport(context),
               icon: const Icon(Icons.copy_outlined),
             ),
           ],
@@ -93,7 +75,7 @@ class EntryDetailsPage extends StatelessWidget {
               ],
               if (showPayload)
                 EntryDetailsScroll(
-                  children: [PayloadBrowser(payload: event.payload!)],
+                  children: [_payloadPreview(context, event)],
                 ),
               if (entry.failed)
                 EntryDetailsScroll(
@@ -196,11 +178,38 @@ class EntryDetailsPage extends StatelessWidget {
         ..._captureFields(context, event),
         if (_hasBody(event)) ...[
           const EntryDetailsHeading('Body preview'),
-          PayloadBrowser(payload: event!.payload!),
+          _payloadPreview(context, event!),
         ] else
           const NoBodyPreview(),
       ],
     );
+  }
+
+  Widget _payloadPreview(BuildContext context, NetworkEvent event) =>
+      PayloadBrowser(
+        payload: inspector?.payloadForDisplay(event) ?? event.payload!,
+        onCopy: () => _copyReport(context),
+      );
+
+  Future<void> _copyReport(BuildContext context) async {
+    final events = entry.isHttp ? sessionEvents() : [entry.event];
+    var message = 'Report copied';
+    try {
+      final report = await buildCaptureReport(
+        events.isEmpty
+            ? [if (entry.request case final request?) request, entry.event]
+            : events,
+      );
+      if (!context.mounted) return;
+      await Clipboard.setData(ClipboardData(text: report));
+    } on PlatformException {
+      message = 'Could not copy the report';
+    }
+    if (context.mounted) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text(message)),
+      );
+    }
   }
 
   List<Widget> _captureFields(BuildContext context, NetworkEvent? event) {
@@ -226,7 +235,9 @@ class EntryDetailsPage extends StatelessWidget {
       ],
       if (event.headers.isNotEmpty) ...[
         const EntryDetailsHeading('Headers'),
-        EntryDetailsFields(values: event.headers),
+        EntryDetailsFields(
+          values: inspector?.headersForDisplay(event) ?? event.headers,
+        ),
       ],
     ];
   }

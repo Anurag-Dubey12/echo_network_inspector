@@ -1,3 +1,7 @@
+## 0.4.3
+
+- Add a single sensitive-value display setting and branded copy reports.
+
 ## 0.4.2
 
 - Use one EchoInspector instance for capture and the floating counter.

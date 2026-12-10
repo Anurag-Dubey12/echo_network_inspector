@@ -34,6 +34,10 @@ Create a named trace with the core inspector and run your requests inside `runIn
 
 Open a flow and choose **Compare flows**. Pick another live run or open a saved ECHO JSON capture. The comparison highlights added, removed, failed, and slower HTTP requests and shows status and duration on each side. Tap a matched request for its details. [Flow comparison walkthrough](https://pub.dev/packages/echo_network_inspector#compare-two-flows)
 
+## Sensitive values and copy reports
+
+Set `EchoInspector(showSensitiveValues: false)` to mask sensitive headers and body fields in live details. The default is `true`. The detail and body copy buttons use a branded ECHO report with redacted values and formatted JSON.
+
 ## Keep a floating launcher
 
 ECHO attaches the counter when the app navigator mounts. Use the same inspector your adapters record into. Set `showOverlayBubble: false` on that inspector to hide the counter while capture continues.

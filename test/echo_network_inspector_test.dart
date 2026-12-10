@@ -11,13 +11,20 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
-  testWidgets('open Details and copied JSON follow a finishing request', (
+  testWidgets('open Details and copied reports follow a finishing request', (
     tester,
   ) async {
     final inspector = EchoNetworkInspector();
     addTearDown(inspector.dispose);
     String? clipboard;
     final messenger = tester.binding.defaultBinaryMessenger;
+    const packageInfo = MethodChannel('dev.fluttercommunity.plus/package_info');
+    messenger.setMockMethodCallHandler(packageInfo, (_) async => {
+      'appName': 'ECHO Sample',
+      'packageName': 'example.echo',
+      'version': '1.2.3',
+      'buildNumber': '7',
+    });
     messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
       if (call.method == 'Clipboard.setData') {
         clipboard = (call.arguments as Map)['text'] as String;
@@ -26,6 +33,7 @@ void main() {
     });
     addTearDown(() {
       messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+      messenger.setMockMethodCallHandler(packageInfo, null);
     });
     final session = inspector.newSession();
     final url = Uri.https('example.test', '/orders');
@@ -35,12 +43,19 @@ void main() {
       phase: NetworkPhase.request,
       label: 'GET',
       uri: url,
+      headers: {'Authorization': 'Bearer fake-token', 'x-client': 'demo'},
+      payload: {'item': 'pending'},
     );
     await tester.pumpWidget(
       MaterialApp(home: EchoNetworkInspectorView(inspector: inspector)),
     );
     await tester.tap(find.text('GET  /orders'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Request'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('x-client: demo', findRichText: true), findsOneWidget);
+    expect(find.textContaining('fake-token', findRichText: true), findsOneWidget);
+    expect(find.textContaining('"item": "pending"'), findsOneWidget);
     await tester.tap(find.text('Response'));
     await tester.pumpAndSettle();
     expect(find.text('No body preview'), findsOneWidget);
@@ -57,14 +72,22 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('"item": "ready"'), findsOneWidget);
     expect(find.text('Error'), findsOneWidget);
-    await tester.tap(find.byTooltip('Copy captured JSON'));
-    await tester.pumpAndSettle();
-    final events = decodeEchoTrace(clipboard!);
-    expect(events.map((event) => event.phase), [
-      NetworkPhase.request,
-      NetworkPhase.response,
-    ]);
-    expect(events.last.statusCode, 500);
+    for (final action in ['Copy ECHO report', 'Copy payload report']) {
+      clipboard = null;
+      await tester.tap(find.byTooltip(action));
+      await tester.pumpAndSettle();
+      expect(clipboard, startsWith('ECHO Inspector\n'));
+      expect(clipboard, contains('App name: ECHO Sample'));
+      expect(clipboard, contains('Package: example.echo'));
+      expect(clipboard, contains('App version: 1.2.3'));
+      expect(clipboard, contains('Build number: 7'));
+      expect(clipboard, contains('Request'));
+      expect(clipboard, contains('Response'));
+      expect(clipboard, contains('Status: 500'));
+      expect(clipboard, contains('"item": "ready"'));
+      expect(clipboard, contains('[REDACTED]'));
+      expect(clipboard, isNot(contains('fake-token')));
+    }
   });
 
   testWidgets('share and reopen just one of two same-named Dio flows', (
@@ -182,6 +205,31 @@ void main() {
     expect(find.text('GET  /other-checkout'), findsNothing);
     expect(find.byTooltip('Clear traffic'), findsNothing);
     expect(inspector.events, hasLength(8));
+  });
+
+  test('sensitive previews are separate from stored events', () {
+    for (final showValues in [true, false]) {
+      final inspector = EchoNetworkInspector(showSensitiveValues: showValues);
+      addTearDown(inspector.dispose);
+      inspector.record(
+        session: inspector.newSession(),
+        source: NetworkSource.http,
+        phase: NetworkPhase.request,
+        label: 'POST',
+        headers: {'Authorization': 'Bearer test-only-secret'},
+        payload: {'token': 'test-only-secret'},
+      );
+      final event = inspector.events.single;
+      expect(event.headers['Authorization'], '[REDACTED]');
+      expect(event.payload, contains('[REDACTED]'));
+      final visible = showValues ? 'test-only-secret' : '[REDACTED]';
+      expect(inspector.headersForDisplay(event)['Authorization'], contains(visible));
+      expect(inspector.payloadForDisplay(event), contains(visible));
+      expect(encodeEchoTrace(inspector.events), isNot(contains('test-only-secret')));
+      inspector.clear();
+      expect(inspector.headersForDisplay(event)['Authorization'], '[REDACTED]');
+      expect(inspector.payloadForDisplay(event), contains('[REDACTED]'));
+    }
   });
 
   test('bounds history and redacts headers, URL, and nested JSON', () {

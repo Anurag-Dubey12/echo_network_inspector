@@ -11,6 +11,7 @@ class EchoInspector extends EchoNetworkInspector {
   EchoInspector({
     super.enabled,
     super.showOverlayBubble,
+    super.showSensitiveValues,
     super.maxEvents,
     super.maxPayloadBytes,
     super.capturePayloads,

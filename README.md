@@ -236,18 +236,20 @@ final inspector = EchoNetworkInspector(
   maxEvents: 500,
   maxPayloadBytes: 8192,
   sensitiveKeys: {'privateField'},
+  showSensitiveValues: false,
   capturePlainText: false,
 );
 ```
 
 - Capture defaults to debug builds. Set `enabled` when you need an explicit policy.
+- `showSensitiveValues` defaults to `true` in live details. Set it to `false` to mask sensitive headers and body fields on screen. Reports, exports, replay, and saved history use redacted events.
 - `maxEvents` limits the number of retained traffic rows. An HTTP request and its result occupy one row and are evicted together. The Traffic header shows how many rows have been dropped. `maxPayloadBytes` bounds each payload preview.
 - Header, query, form, and structured payload keys covered by the redaction policy are masked before storage. Add your app's own sensitive field names with `sensitiveKeys`.
 - Set `capturePlainText: true` in a trusted debug session to see free-text bodies and console messages. Use `capturePayloads: false` for metadata-only capture.
 
 ## Share or reopen a capture
 
-Use **Share capture** for the whole timeline or **Share session** from an entry. Text reports include request and response details and sanitized cURL where applicable. Use **Share JSON file**, then **Open capture** to inspect the file in a separate read-only view.
+Use **Share capture** for the whole timeline or **Share session** from an entry. The copy buttons on a detail screen create an ECHO Inspector report with app metadata, formatted bodies, and sanitized cURL where applicable. Use **Share JSON file**, then **Open capture** to inspect the file in a separate read-only view.
 
 Use **Share HTTP archive (.har)** to export HTTP and GraphQL exchanges for HAR-compatible tools. HAR applies ECHO’s redaction rules, includes structured JSON body previews where available, and omits free-text or incomplete bodies. Use ECHO JSON to include individual socket messages and console events. Programmatic HAR export is available as `encodeEchoHar` in `package:echo_inspector_core/diagnostics.dart`.
 

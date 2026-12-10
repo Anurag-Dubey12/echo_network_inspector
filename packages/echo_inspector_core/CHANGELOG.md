@@ -1,3 +1,7 @@
+## 0.2.2
+
+- Add showSensitiveValues for live details while keeping captured events redacted.
+
 ## 0.2.1
 
 - Add the `showOverlayBubble` setting for mounted ECHO overlays.

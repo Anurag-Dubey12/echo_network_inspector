@@ -1,3 +1,7 @@
+## 0.2.5
+
+- Support the live sensitive-value toggle and copy a branded ECHO report from call details and payloads.
+
 ## 0.2.4
 
 - Add EchoInspector with a navigator key that attaches and disposes the floating counter automatically.

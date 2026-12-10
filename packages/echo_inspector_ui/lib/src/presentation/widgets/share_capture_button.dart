@@ -1,11 +1,10 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:package_info_plus_platform_interface/package_info_data.dart';
-import 'package:package_info_plus_platform_interface/package_info_platform_interface.dart';
 
 import 'package:echo_inspector_core/echo_inspector_core.dart';
 import 'package:echo_inspector_core/diagnostics.dart';
+import '../../infrastructure/capture_report.dart';
 import '../../infrastructure/capture_share.dart';
 import '../enums/capture_share_action.dart';
 
@@ -102,7 +101,7 @@ class _ShareCaptureButtonState extends State<ShareCaptureButton> {
         CaptureShareAction.json ||
         CaptureShareAction.jsonFile =>
           encodeEchoTrace(events, pretty: true),
-        _ => await _formatReport(events),
+        _ => await buildCaptureReport(events),
       };
       if (!mounted) return;
       final copied = har
@@ -139,23 +138,6 @@ class _ShareCaptureButtonState extends State<ShareCaptureButton> {
     } finally {
       if (mounted) setState(() => _sharing = false);
     }
-  }
-
-  Future<String> _formatReport(List<NetworkEvent> events) async {
-    PackageInfoData? app;
-    try {
-      // The registered plugin supplies metadata without importing its native exports.
-      app = await PackageInfoPlatform.instance.getAll();
-    } on Exception {
-      // The report is also usable on hosts without package metadata.
-    }
-    return formatEchoCaptureReport(
-      events,
-      appName: app?.appName,
-      packageName: app?.packageName,
-      version: app?.version,
-      buildNumber: app?.buildNumber,
-    );
   }
 
   Future<void> _copy(String content, String message) async {

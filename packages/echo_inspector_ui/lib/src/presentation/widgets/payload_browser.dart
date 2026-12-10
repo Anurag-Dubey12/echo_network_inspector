@@ -1,14 +1,14 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import 'payload_json_node.dart';
 
 class PayloadBrowser extends StatefulWidget {
-  const PayloadBrowser({super.key, required this.payload});
+  const PayloadBrowser({super.key, required this.payload, this.onCopy});
 
   final String payload;
+  final VoidCallback? onCopy;
 
   @override
   State<PayloadBrowser> createState() => _PayloadBrowserState();
@@ -60,12 +60,12 @@ class _PayloadBrowserState extends State<PayloadBrowser>
               )
             else
               const Spacer(),
-            IconButton(
-              tooltip: 'Copy payload preview',
-              onPressed: () =>
-                  Clipboard.setData(ClipboardData(text: widget.payload)),
-              icon: const Icon(Icons.content_copy, size: 19),
-            ),
+            if (widget.onCopy != null)
+              IconButton(
+                tooltip: 'Copy payload report',
+                onPressed: widget.onCopy,
+                icon: const Icon(Icons.content_copy, size: 19),
+              ),
           ],
         ),
         const SizedBox(height: 6),
