@@ -82,25 +82,37 @@ void main() {
   );
 
   test(
-    'the live socket automatically sends named events and receives replies',
+    'the live socket stays idle and sends only requested events',
     () => HttpOverrides.runWithHttpOverrides(() async {
       final inspector = EchoNetworkInspector();
       addTearDown(inspector.dispose);
-      final feed = DemoSocketFeed(
-        inspector,
-        interval: const Duration(milliseconds: 40),
-      );
+      final feed = DemoSocketFeed(inspector);
       addTearDown(feed.dispose);
       await feed.start();
 
-      for (var attempt = 0; feed.received < 4 && attempt < 40; attempt++) {
+      expect(feed.connected, isTrue);
+      await Future<void>.delayed(const Duration(milliseconds: 3300));
+      expect(feed.sent, 0);
+      expect(feed.lastReceived, 'server.ready');
+
+      feed.send();
+      for (var attempt = 0; feed.received < 2 && attempt < 30; attempt++) {
         await Future<void>.delayed(const Duration(milliseconds: 40));
       }
-      expect(feed.sent, greaterThanOrEqualTo(3));
-      expect(feed.lastReceived, startsWith('server.'));
+      expect(feed.sent, 1);
+      expect(feed.lastReceived, 'server.${feed.lastSent}');
+      feed.sendChat('Where is my order?');
+      for (var attempt = 0; feed.chat.length < 2 && attempt < 30; attempt++) {
+        await Future<void>.delayed(const Duration(milliseconds: 40));
+      }
+      expect(feed.chat.map((message) => message.text), [
+        'Where is my order?',
+        'Store support received: Where is my order?',
+      ]);
       final sent = inspector.events.where(
         (event) => event.phase == NetworkPhase.sent,
       );
+      expect(sent, hasLength(2));
       expect(sent.first.payload, contains('items'));
       expect(sent.first.payload, isNot(contains('demo-socket-token')));
       expect(

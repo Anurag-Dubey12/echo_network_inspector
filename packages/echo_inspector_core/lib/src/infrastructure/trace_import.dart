@@ -4,6 +4,7 @@ import '../application/graphql_outcome_classifier.dart';
 import '../application/socket_event_fields.dart';
 import '../domain/enums/graphql_outcome.dart';
 import '../domain/enums/network_phase.dart';
+import '../domain/enums/network_platform.dart';
 import '../domain/enums/network_protocol.dart';
 import '../domain/enums/network_source.dart';
 import '../domain/network_event.dart';
@@ -81,6 +82,10 @@ NetworkEvent _decodeEvent(Object? value) {
     session: _required<int>(value, 'session'),
     time: time,
     source: _readEnum(NetworkSource.values, value, 'source'),
+    platform: switch (_optional<String>(value, 'platform')) {
+      'web' => NetworkPlatform.web,
+      _ => null,
+    },
     protocol: protocol,
     phase: phase,
     label: _required<String>(value, 'label'),

@@ -19,6 +19,10 @@ void main() {
     await tester.pumpWidget(app());
     await tester.pumpAndSettle();
     expect(launcher.hitTestable(), findsOneWidget);
+    final center = tester.getCenter(launcher);
+    final size = tester.getSize(find.byType(Scaffold));
+    expect(center.dy, closeTo(size.height / 2, 1));
+    expect(center.dx, greaterThan(size.width * .9));
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
     expect(launcher, findsNothing);
@@ -200,6 +204,11 @@ void main() {
         ),
       );
       expect(count(0), findsOneWidget);
+      final material = tester.widget<Material>(
+        find.ancestor(of: launcher, matching: find.byType(Material)).first,
+      );
+      expect(material.color, const Color(0xff57d7c3));
+      expect(tester.widget<Text>(count(0)).style?.color, const Color(0xff08332e));
 
       final call = inspector.newSession();
       inspector.record(

@@ -24,7 +24,7 @@ class EchoInspectorOverlay extends StatefulWidget {
     required this.inspector,
     required this.navigatorKey,
     required this.child,
-    this.alignment = AlignmentDirectional.bottomEnd,
+    this.alignment = AlignmentDirectional.centerEnd,
     this.showWhenEmpty = true,
   });
 

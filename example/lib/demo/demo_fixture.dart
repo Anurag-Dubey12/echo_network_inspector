@@ -41,6 +41,19 @@ Future<void> handleDemoRequest(
     response.write(asset);
   } else if (request.uri.path.startsWith('/auth/')) {
     await _auth(request);
+  } else if (request.uri.path == '/products' ||
+      request.uri.path == '/products/1') {
+    response.headers.contentType = ContentType.json;
+    const product = {
+      'id': 1,
+      'title': 'Canvas daypack',
+      'price': 39.95,
+      'category': 'accessories',
+      'description': 'A compact bag for daily commutes.',
+      'image': '',
+    };
+    response.write(
+        jsonEncode(request.uri.path == '/products' ? [product] : product));
   } else if (request.uri.path == '/binary') {
     response.headers.contentType = ContentType.binary;
     response.add([0, 1, 2, 3]);
@@ -109,13 +122,13 @@ Future<void> _auth(HttpRequest request) async {
     'refresh' =>
       request.method == 'POST' && body.contains('demo-refresh-token'),
     'logout' => request.method == 'POST' && signedIn,
-    'basic' =>
-      authorization ==
-          'Basic ${base64Encode(utf8.encode('demo:demo-password'))}',
+    'basic' => authorization ==
+        'Basic ${base64Encode(utf8.encode('demo:demo-password'))}',
     'api-key' => request.headers.value('x-api-key') == 'demo-api-key',
     'cookie' => request.cookies.any(
-      (cookie) => cookie.name == 'echo_demo' && cookie.value == 'demo-session',
-    ),
+        (cookie) =>
+            cookie.name == 'echo_demo' && cookie.value == 'demo-session',
+      ),
     'form' => Uri.splitQueryString(body)['password'] == 'demo-password',
     'query' => request.uri.queryParameters['token'] == 'demo-access-token',
     _ => false,

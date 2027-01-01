@@ -1,10 +1,12 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show ChangeNotifier, kDebugMode;
+import 'package:flutter/foundation.dart'
+    show ChangeNotifier, kDebugMode, kIsWeb;
 
 import '../domain/echo_history_store.dart';
 import '../domain/echo_replay_request.dart';
 import '../domain/enums/network_phase.dart';
+import '../domain/enums/network_platform.dart';
 import '../domain/enums/network_protocol.dart';
 import '../domain/enums/network_source.dart';
 import '../domain/network_event.dart';
@@ -28,7 +30,7 @@ class EchoNetworkInspector extends ChangeNotifier {
     this.showOverlayBubble = true,
     this.showSensitiveValues = true,
     this.maxEvents = 500,
-    this.maxPayloadBytes = 8192,
+    this.maxPayloadBytes = 0,
     this.capturePayloads = true,
     this.capturePlainText = false,
     this.replayHandler,
@@ -36,7 +38,7 @@ class EchoNetworkInspector extends ChangeNotifier {
     Set<String> sensitiveKeys = const {},
   }) {
     if (maxEvents < 1) throw ArgumentError.value(maxEvents, 'maxEvents');
-    if (maxPayloadBytes < 1) {
+    if (maxPayloadBytes < 0) {
       throw ArgumentError.value(maxPayloadBytes, 'maxPayloadBytes');
     }
     _timeline = CaptureTimeline(maxEvents);
@@ -69,6 +71,8 @@ class EchoNetworkInspector extends ChangeNotifier {
 
   /// Maximum retained rows. An HTTP exchange counts as one row.
   final int maxEvents;
+
+  /// Maximum bytes per captured payload. Defaults to zero for no byte limit.
   final int maxPayloadBytes;
   final bool capturePayloads;
   final bool capturePlainText;
@@ -273,6 +277,7 @@ class EchoNetworkInspector extends ChangeNotifier {
       session: session,
       time: DateTime.now(),
       source: source,
+      platform: kIsWeb ? NetworkPlatform.web : null,
       protocol: eventProtocol,
       trace: activeTrace == null || traceLabel == activeTrace.label
           ? activeTrace

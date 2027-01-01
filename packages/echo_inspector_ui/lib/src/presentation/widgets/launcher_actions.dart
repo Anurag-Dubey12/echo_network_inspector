@@ -66,7 +66,7 @@ class LauncherActions extends StatelessWidget {
               _action(
                 center: anchor.translate(0, along),
                 size: _shortcutSize,
-                surface: colors.surfaceContainerHighest,
+                surface: inspectorSurfaceHighest,
                 foreground: colors.primary,
                 label: 'Statistics',
                 icon: Icons.bar_chart_rounded,
@@ -76,7 +76,7 @@ class LauncherActions extends StatelessWidget {
               _action(
                 center: anchor.translate(across, 0),
                 size: _shortcutSize,
-                surface: colors.surfaceContainerHighest,
+                surface: inspectorSurfaceHighest,
                 foreground: colors.error,
                 label: 'Clear traffic',
                 icon: Icons.delete_outline_rounded,

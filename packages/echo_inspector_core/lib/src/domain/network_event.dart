@@ -1,5 +1,6 @@
 import 'enums/graphql_outcome.dart';
 import 'enums/network_phase.dart';
+import 'enums/network_platform.dart';
 import 'enums/network_protocol.dart';
 import 'enums/network_source.dart';
 import 'network_trace.dart';
@@ -18,6 +19,7 @@ final class NetworkEvent {
     required this.phase,
     required this.label,
     this.socketEventName,
+    this.platform,
     this.trace,
     this.url,
     this.statusCode,
@@ -37,6 +39,9 @@ final class NetworkEvent {
   final int session;
   final DateTime time;
   final NetworkSource source;
+
+  /// Capture runtime, when recorded. Older snapshots may omit this field.
+  final NetworkPlatform? platform;
   final NetworkProtocol protocol;
   final NetworkPhase phase;
   final String label;

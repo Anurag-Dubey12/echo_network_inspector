@@ -51,7 +51,7 @@ class CaptureDistribution extends StatelessWidget {
                               _ => colors.primary,
                             }
                           : null,
-                      backgroundColor: colors.surfaceContainerHigh,
+                      backgroundColor: inspectorSurfaceHigh,
                       borderRadius: BorderRadius.circular(5),
                     ),
                   ),

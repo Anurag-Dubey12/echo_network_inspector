@@ -20,6 +20,7 @@ class InspectorWebViewBridge {
   /// The action associated with this WebView or navigation, when provided.
   final NetworkTrace? trace;
   final Set<String> _allowedOrigins;
+  ({String id, String origin, int next, StringBuffer data})? _pendingMessage;
   final _sessions = <String,
       ({int id, NetworkTrace? trace, NetworkProtocol? requestProtocol})>{};
 
@@ -30,7 +31,9 @@ class InspectorWebViewBridge {
         .replaceFirst('__PAYLOADS__', '${inspector.capturePayloads}')
         .replaceFirst(
           '__LIMIT__',
-          '${inspector.maxPayloadBytes.clamp(1, 32768)}',
+          inspector.maxPayloadBytes == 0
+              ? 'Infinity'
+              : '${inspector.maxPayloadBytes.clamp(1, 32768)}',
         )
         .replaceFirst('__ORIGINS__', jsonEncode(_allowedOrigins.toList()));
   }
@@ -38,6 +41,10 @@ class InspectorWebViewBridge {
   /// Pass this to the WebView's JavaScript message callback.
   void handleMessage(String message) {
     if (!inspector.isCapturing || message.length > 208000) return;
+    _decodeMessage(message, allowChunks: inspector.maxPayloadBytes == 0);
+  }
+
+  void _decodeMessage(String message, {required bool allowChunks}) {
     final Object? decoded;
     try {
       decoded = jsonDecode(message);
@@ -55,6 +62,10 @@ class InspectorWebViewBridge {
 
     final key = _string(decoded, 'id');
     final kind = _string(decoded, 'kind');
+    if (kind == 'chunk') {
+      if (allowChunks) _acceptChunk(decoded, page.origin);
+      return;
+    }
     final label = _string(decoded, 'label');
     final phaseName = _string(decoded, 'phase');
     if (key == null || key.length > 100 || label == null) return;
@@ -180,6 +191,42 @@ class InspectorWebViewBridge {
     );
   }
 
+  // WebView transports have a per-message limit. Reassemble a single
+  // sequential message from the trusted origin before applying capture policy.
+  void _acceptChunk(Map<String, dynamic> frame, String origin) {
+    final id = _string(frame, 'id');
+    final part = _string(frame, 'part');
+    final index = frame['index'];
+    final last = frame['last'];
+    if (id == null ||
+        id.length > 100 ||
+        part == null ||
+        part.length > 20000 ||
+        index is! int ||
+        index < 0 ||
+        last is! bool) {
+      return;
+    }
+    if (index == 0) {
+      _pendingMessage = (id: id, origin: origin, next: 0, data: StringBuffer());
+    }
+    final pending = _pendingMessage;
+    if (pending == null ||
+        pending.id != id ||
+        pending.origin != origin ||
+        pending.next != index) {
+      return;
+    }
+    pending.data.write(part);
+    if (last) {
+      _pendingMessage = null;
+      _decodeMessage(pending.data.toString(), allowChunks: false);
+    } else {
+      _pendingMessage =
+          (id: id, origin: origin, next: index + 1, data: pending.data);
+    }
+  }
+
   Object? _consolePayload(Object? payload) {
     if (!inspector.capturePayloads) return null;
     if (payload is! List || payload.isEmpty) return payload;
@@ -193,7 +240,8 @@ class InspectorWebViewBridge {
 
   Object? _consoleArgument(Object? argument) {
     if (argument is! String) return argument;
-    if (argument.length > inspector.maxPayloadBytes) {
+    if (inspector.maxPayloadBytes > 0 &&
+        argument.length > inspector.maxPayloadBytes) {
       return '[Capture limit exceeded]';
     }
     try {

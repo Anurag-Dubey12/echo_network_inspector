@@ -21,11 +21,15 @@ bool Function(InspectionEntry) compileActivityQuery(String input) {
             entry.socketEventName?.toLowerCase().contains(value) ?? false,
           'host' => entry.origin.toLowerCase().contains(value),
           'path' => entry.path.toLowerCase().contains(value),
-          'flow' || 'trace' => (entry.trace?.label.toLowerCase() ?? '').contains(value),
+          'flow' ||
+          'trace' =>
+            (entry.trace?.label.toLowerCase() ?? '').contains(value),
           'source' => value == 'native'
               ? event.isNative
               : event.source.name.toLowerCase() == value,
-          'client' => event.client?.toLowerCase() == value,
+          'client' =>
+            (entry.sent?.client ?? event.client)?.toLowerCase() == value,
+          'platform' => entry.platform?.name == value,
           'protocol' => event.protocol.name.toLowerCase() == value ||
               event.protocol.displayName.toLowerCase() == value,
           _ => [

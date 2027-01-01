@@ -31,6 +31,7 @@ NetworkEvent restoreCaptureEvent(
     session: event.session,
     time: event.time,
     source: event.source,
+    platform: event.platform,
     protocol: event.protocol,
     phase: event.phase,
     label: sanitizer.label(event.label),

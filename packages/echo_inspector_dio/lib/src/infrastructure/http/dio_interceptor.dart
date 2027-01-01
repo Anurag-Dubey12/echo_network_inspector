@@ -192,9 +192,14 @@ class InspectorDioInterceptor extends Interceptor {
               );
             })
           : null;
-      final graphQlBody =
-          protocol == NetworkProtocol.graphQl ? BytesBuilder() : null;
-      var graphQlBytes = 0;
+      final limit = inspector.maxPayloadBytes;
+      final shouldBuffer = protocol == NetworkProtocol.graphQl ||
+          (limit == 0 &&
+              inspector.capturePayloads &&
+              protocol != NetworkProtocol.serverSentEvents &&
+              protocol != NetworkProtocol.grpcWeb);
+      final capturedBody = shouldBuffer ? BytesBuilder() : null;
+      var capturedBytes = 0;
       var failed = false;
       // Observe bytes and terminal errors as the caller consumes the stream.
       final observed = data.stream.transform(
@@ -202,12 +207,12 @@ class InspectorDioInterceptor extends Interceptor {
           handleData: (chunk, sink) {
             if (!failed) {
               decoder?.add(chunk);
-              if (graphQlBody != null) {
-                graphQlBytes += chunk.length;
-                if (graphQlBytes <= inspector.maxPayloadBytes) {
-                  graphQlBody.add(chunk);
-                } else if (graphQlBody.isNotEmpty) {
-                  graphQlBody.clear();
+              if (capturedBody != null) {
+                capturedBytes += chunk.length;
+                if ((limit == 0 || capturedBytes <= limit)) {
+                  capturedBody.add(chunk);
+                } else if (capturedBody.isNotEmpty) {
+                  capturedBody.clear();
                 }
               }
             }
@@ -216,7 +221,7 @@ class InspectorDioInterceptor extends Interceptor {
           handleError: (error, stack, sink) {
             if (!failed) {
               failed = true;
-              graphQlBody?.clear();
+              capturedBody?.clear();
               recordResult(
                 error is DioException && error.type == DioExceptionType.cancel
                     ? NetworkPhase.cancelled
@@ -227,14 +232,14 @@ class InspectorDioInterceptor extends Interceptor {
             sink.addError(error, stack);
           },
           handleDone: (sink) {
-            if (!failed && graphQlBody != null) {
+            if (!failed && capturedBody != null) {
               // Update the headers-only row when the caller finishes the body.
               recordResult(
                 NetworkPhase.response,
-                streamedPayload: graphQlBytes <= inspector.maxPayloadBytes
-                    ? graphQlBody.takeBytes()
+                streamedPayload: (limit == 0 || capturedBytes <= limit)
+                    ? capturedBody.takeBytes()
                     : null,
-                streamedBytes: graphQlBytes,
+                streamedBytes: capturedBytes,
               );
             }
             sink.close();
@@ -244,7 +249,7 @@ class InspectorDioInterceptor extends Interceptor {
       data.stream = observeResponseCancellation(observed, () {
         if (failed) return;
         failed = true;
-        graphQlBody?.clear();
+        capturedBody?.clear();
         recordResult(NetworkPhase.cancelled);
       });
     }

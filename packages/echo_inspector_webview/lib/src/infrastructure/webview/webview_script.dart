@@ -85,11 +85,25 @@ const webViewCaptureScript = r'''
     try {
       event.page = clipped(location.href, 2048);
       const message = JSON.stringify(event);
-      if (window[channelName]?.postMessage) {
-        window[channelName].postMessage(message);
-      } else if (window.flutter_inappwebview?.callHandler) {
-        Promise.resolve(window.flutter_inappwebview.callHandler(channelName, message))
-          .catch(() => {});
+      function post(value) {
+        if (window[channelName]?.postMessage) {
+          window[channelName].postMessage(value);
+        } else if (window.flutter_inappwebview?.callHandler) {
+          Promise.resolve(window.flutter_inappwebview.callHandler(channelName, value))
+            .catch(() => {});
+        }
+      }
+      if (limit !== Infinity || message.length <= 20000) {
+        post(message);
+        return;
+      }
+      const messageId = id();
+      for (let offset = 0, index = 0; offset < message.length; offset += 20000, index++) {
+        post(JSON.stringify({
+          kind: 'chunk', id: messageId, page: event.page, index,
+          part: message.slice(offset, offset + 20000),
+          last: offset + 20000 >= message.length,
+        }));
       }
     } catch (_) {}
   }
@@ -138,7 +152,7 @@ const webViewCaptureScript = r'''
     let body = '';
     let size = 0;
     let timedOut = false;
-    const cancel = setTimeout(() => {
+    const cancel = limit === Infinity ? null : setTimeout(() => {
       timedOut = true;
       reader.cancel().catch(() => {});
     }, 2000);
@@ -162,7 +176,7 @@ const webViewCaptureScript = r'''
       }
       return timedOut ? {} : {bodyBytes: size, payload: body + decoder.decode()};
     } finally {
-      clearTimeout(cancel);
+      if (cancel !== null) clearTimeout(cancel);
       reader.releaseLock();
     }
   }

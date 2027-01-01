@@ -1,3 +1,17 @@
+## 0.3.1
+
+- Replace payload page controls with lazy continuous scrolling across headers and the body.
+
+## 0.3.0
+
+- Depend on ECHO Core 0.3 for the default full-payload capture policy.
+
+## 0.2.6
+
+- Lower the declared SDK minimums to Dart 3.3 and Flutter 3.19.
+- Mark `[WEB]` and `[SOCKET]` traffic and show the capture platform in call details. Add `platform:web` to search.
+- Show formatted bodies with page controls for large payloads and center the floating counter along the trailing edge.
+
 ## 0.2.5
 
 - Support the live sensitive-value toggle and copy a branded ECHO report from call details and payloads.

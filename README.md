@@ -29,9 +29,9 @@ Tap any screenshot to view it full size.
 
 ## Quick start
 
-ECHO 0.4 supports Flutter 3.24 or newer with Dart 3.5 or newer. The original 0.1.0 release requires Flutter 3.44 and Dart 3.12. To try the source checkout, see [Run the sample](#run-the-sample).
+ECHO 0.6.1 targets Flutter 3.19 and Dart 3.3 or newer. Published releases through 0.4.3 in the 0.4 series require Flutter 3.24 and Dart 3.5. To try the source checkout, see [Run the sample](#run-the-sample).
 
-On older Android projects, match the Gradle, Android Gradle Plugin, and Java requirements of the sharing plugin selected by Pub. If your existing toolchain needs the older compatible lines, add `share_plus: ^11.1.0` and `package_info_plus: ^8.3.1` to the app's dependencies. [Share Plus requirements](https://pub.dev/packages/share_plus/versions/11.1.0#requirements) · [Package Info Plus requirements](https://pub.dev/packages/package_info_plus/versions/8.3.1#requirements)
+On older Android projects, match the Gradle, Android Gradle Plugin, and Java requirements of the sharing plugin selected by Pub. If your existing toolchain needs the older compatible lines, add `share_plus: 10.0.0` and `package_info_plus: 8.0.2` to the app's dependencies. [Share Plus requirements](https://pub.dev/packages/share_plus/versions/10.0.0#requirements) · [Package Info Plus requirements](https://pub.dev/packages/package_info_plus/versions/8.0.2#requirements)
 
 ### 1. Install ECHO and the adapter you need
 
@@ -73,6 +73,12 @@ The counter shows retained Traffic entries. Each HTTP exchange counts once, and 
 Keep the inspector and the instrumented client alive for the app or feature that owns them. When that owner is finished, close the client and dispose the inspector.
 
 See the [runnable Dio checkout example](https://pub.dev/packages/echo_network_inspector/example) for a complete Flutter app.
+
+### Use an existing GoRouter navigator key
+
+Pass the same root `GlobalKey<NavigatorState>` to both `EchoInspector(navigatorKey: key)` and `GoRouter(navigatorKey: key)`. Use that router in `MaterialApp.router(routerConfig: router)`. Register `InspectorDioInterceptor(inspector)` before an auth interceptor that calls `handler.reject(error)`, so ECHO records the response before the logout handler ends the chain.
+
+Run the [offline GoRouter and Dio 401 example](example/README.md#try-gorouter-and-dio-401-capture).
 
 ## Choose your integrations
 
@@ -133,15 +139,18 @@ Attach `InspectorWebViewBridge` to the WebView you want to observe. Register its
 
 ## Use the inspector
 
-- **Traffic** groups each HTTP exchange so its request, response, and error are easy to open. Structured bodies offer **Formatted** and **Tree** views.
+- **Traffic** groups each HTTP exchange so its request, response, and error are easy to open. JSON bodies are shown as formatted, selectable text.
 - **Waterfall** shows how calls overlap. **Statistics** summarizes the filtered traffic and separates SSE timings from ordinary HTTP latency.
 - **Compare call** or **Compare event** lets you pick a second entry and review changed fields.
+- Request and response details scroll through headers and the full retained body in a single view.
+- Traffic labels browser and WebView requests **[WEB]** and WebSocket events **[SOCKET]**.
 - **Search** accepts text and can combine filters. Use quotes around values with spaces.
 
 | Search query | Finds |
 | --- | --- |
 | `status:4xx method:POST` | Failed HTTP POST requests with a 4xx response |
 | `source:webview phase:console` | JavaScript console events |
+| `platform:web client:dio` | Dio calls recorded in a browser, including reopened capture JSON |
 | `event:order.updated phase:received` | Incoming socket messages whose names match, including WebView sockets |
 | `protocol:sse` | Server-Sent Events traffic |
 | `flow:"Checkout"` | Traffic associated with an app action named Checkout |
@@ -160,7 +169,7 @@ await inspector.runInTrace(checkout, () async {
 
 Search `flow:checkout` to find matching runs. Open a captured entry and tap **View this flow** to scope Traffic, Waterfall, and Statistics to its run. You can also open a specific run with `showEchoNetworkInspector(context, inspector, flow: checkout)`.
 
-Use **Share this flow → Share this flow (.json)** to export that run, including retained request and response events. Other search filters narrow what you see. The export includes the whole selected run. Use **Open capture** to reopen the file in a read-only inspector. Existing `trace:` searches still work.
+Use **Share this flow → Share this flow (.json)** to export that run, including retained request and response events. Other search filters narrow what you see. The export includes the whole selected run. Use **Open capture** in the share menu to reopen the file in a read-only inspector. Existing `trace:` searches still work.
 
 ### Compare two flows
 
@@ -212,7 +221,7 @@ ECHO saves sanitized snapshots and reapplies your current redaction and retentio
 ## Native Android and iOS capture
 
 ```sh
-flutter pub add "echo_inspector_native:^0.2.0"
+flutter pub add "echo_inspector_native:^0.3.0"
 ```
 
 The optional `echo_inspector_native` package captures metadata from app-owned OkHttp clients and URLSession data tasks. Attach it to the same inspector and use `source:native` to view its traffic. The bridge sends method, endpoint, status, timing, and available byte counts. Setup requires configuration in the host app's native code. [Native setup](https://pub.dev/packages/echo_inspector_native)
@@ -234,7 +243,6 @@ Use **Compare call** to review differences between two HTTP requests or response
 ```dart
 final inspector = EchoNetworkInspector(
   maxEvents: 500,
-  maxPayloadBytes: 8192,
   sensitiveKeys: {'privateField'},
   showSensitiveValues: false,
   capturePlainText: false,
@@ -242,14 +250,14 @@ final inspector = EchoNetworkInspector(
 ```
 
 - Capture defaults to debug builds. Set `enabled` when you need an explicit policy.
-- `showSensitiveValues` defaults to `true` in live details. Set it to `false` to mask sensitive headers and body fields on screen. Reports, exports, replay, and saved history use redacted events.
-- `maxEvents` limits the number of retained traffic rows. An HTTP request and its result occupy one row and are evicted together. The Traffic header shows how many rows have been dropped. `maxPayloadBytes` bounds each payload preview.
-- Header, query, form, and structured payload keys covered by the redaction policy are masked before storage. Add your app's own sensitive field names with `sensitiveKeys`.
+- `maxEvents` limits the number of retained traffic rows. An HTTP request and its result occupy one row and are evicted together. The Traffic header shows how many rows have been dropped. Supported payloads have no per-body byte limit by default. Set a positive `maxPayloadBytes` value, such as `8 * 1024`, to limit how much the inspector retains per body. Live capture uses device memory. JSON capture files have a separate 32 MiB limit.
+- Header, query, form, and structured payload keys covered by the redaction policy are masked as `[REDACTED]` before storage. For example, ECHO masks `Authorization`, `Cookie`, `Set-Cookie`, and `X-API-Key` values regardless of header name casing. Add your app's own sensitive field names with `sensitiveKeys`.
+- `showSensitiveValues` defaults to `true` for live detail screens. Set it to `false` to mask sensitive headers and body fields on screen. ECHO’s report buttons, exports, saved history, and replay use redacted capture data.
 - Set `capturePlainText: true` in a trusted debug session to see free-text bodies and console messages. Use `capturePayloads: false` for metadata-only capture.
 
 ## Share or reopen a capture
 
-Use **Share capture** for the whole timeline or **Share session** from an entry. The copy buttons on a detail screen create an ECHO Inspector report with app metadata, formatted bodies, and sanitized cURL where applicable. Use **Share JSON file**, then **Open capture** to inspect the file in a separate read-only view.
+Use **Share capture** for the whole timeline or **Share session** from an entry. Text reports include request and response details and sanitized cURL where applicable. Use **Copy ECHO report** on a detail screen to copy its branded report. Use **Share JSON file**, then choose **Open capture** from the share menu to inspect the file in a separate read-only view.
 
 Use **Share HTTP archive (.har)** to export HTTP and GraphQL exchanges for HAR-compatible tools. HAR applies ECHO’s redaction rules, includes structured JSON body previews where available, and omits free-text or incomplete bodies. Use ECHO JSON to include individual socket messages and console events. Programmatic HAR export is available as `encodeEchoHar` in `package:echo_inspector_core/diagnostics.dart`.
 

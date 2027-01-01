@@ -8,7 +8,7 @@ Browse captured traffic in a dark, in-app Flutter inspector with search, details
 flutter pub add echo_inspector_core echo_inspector_ui
 ```
 
-Requires Dart 3.5 and Flutter 3.24 or newer.
+Requires Dart 3.3 and Flutter 3.19 or newer.
 
 ## Quick start
 
@@ -53,7 +53,7 @@ Widget buildApp(Widget home) => MaterialApp(
 
 Pass `navigatorKey: existingKey` to `EchoInspector` if your app already owns a key. Dispose the inspector when its owner is finished.
 
-The counter shows unfiltered retained traffic. Press and hold it to reveal circular shortcuts for **Statistics** and **Clear traffic**. Tap **×** to collapse them. Use `showWhenEmpty: false` to display it after the first capture. Use **Share capture** for a text report, ECHO JSON, or sanitized HTTP HAR. Use **Open capture** to review saved ECHO JSON. For macOS file access, see the [file selector setup](https://pub.dev/packages/file_selector#setup).
+The counter shows unfiltered retained traffic. Press and hold it to reveal circular shortcuts for **Statistics** and **Clear traffic**. Tap **×** to collapse them. Use `showWhenEmpty: false` to display it after the first capture. Use **Share capture** for a text report, ECHO JSON, or sanitized HTTP HAR. Choose **Open capture** from the share menu to review saved ECHO JSON. For macOS file access, see the [file selector setup](https://pub.dev/packages/file_selector#setup).
 
 Open **Statistics → Repeated traffic** to inspect duplicate and possible N+1 findings. **Send again** appears on eligible live calls when the app supplies a replay handler. [Replay setup](https://pub.dev/packages/echo_network_inspector#replay-an-http-request)
 

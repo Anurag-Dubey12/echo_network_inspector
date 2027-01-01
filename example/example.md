@@ -1,6 +1,6 @@
 # Dio checkout with ECHO
 
-This standalone Flutter app captures a simulated checkout with Dio. It requires Flutter 3.24, Dart 3.5, ECHO core 0.2.1, and ECHO UI 0.2.2 or newer. Add these dependencies to a Flutter project.
+This standalone Flutter app captures a simulated checkout with Dio. It uses Flutter 3.19, Dart 3.3, ECHO core 0.3.0, and ECHO UI 0.3.1 or newer. Add these dependencies to a Flutter project.
 
 ```sh
 flutter pub add dio echo_inspector_core echo_inspector_dio echo_inspector_ui
@@ -106,7 +106,7 @@ class _EchoQuickStartState extends State<EchoQuickStart> {
 1. Tap **Run checkout** to capture a simulated cart read and order submission.
 2. Tap **Inspect checkout flow** to open just that run. To find it from the floating counter, search `flow:checkout`, then tap **View this flow** on either call.
 3. Choose **Share this flow → Share this flow (.json)**. The sample token is redacted before export.
-4. Tap **Open capture** and choose the saved JSON to reopen the flow.
+4. Choose **Open capture** from the share menu and choose the saved JSON to reopen the flow.
 5. Run checkout again. From an inspected run, tap **Compare flows** and select the other live run or choose **Open JSON capture**. Use **Swap flows** to reverse Before and After.
 
 The full sample, including WebSockets, GraphQL, WebView, and a local checkout fixture, is in the `example/` directory of the [ECHO 0.4.0 archive](https://pub.dev/api/archives/echo_network_inspector-0.4.0.tar.gz).

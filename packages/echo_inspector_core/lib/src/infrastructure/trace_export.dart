@@ -23,6 +23,7 @@ String encodeEchoTrace(Iterable<NetworkEvent> events, {bool pretty = false}) {
           'session': event.session,
           'time': event.time.toUtc().toIso8601String(),
           'source': event.source.name,
+          if (event.platform case final platform?) 'platform': platform.name,
           'protocol': event.protocol.name,
           'phase': event.phase.name,
           'label': event.label,

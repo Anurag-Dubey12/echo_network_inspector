@@ -129,16 +129,13 @@ class _InspectorWorkspaceState extends State<InspectorWorkspace>
                 flow == null ? 'echo-capture.json' : 'echo-flow-${flow.id}.json',
             jsonFileLabel:
                 flow == null ? 'Share JSON file' : 'Share this flow (.json)',
+            onOpenCapture:
+                inspector == null || _openingCapture ? null : _openCapture,
             events: () => flow == null
                 ? _events
                 : _events.where((event) => event.trace?.id == flow.id).toList(),
           ),
           if (inspector != null) ...[
-            IconButton(
-              tooltip: 'Open capture',
-              onPressed: _openingCapture ? null : _openCapture,
-              icon: const Icon(Icons.folder_open_outlined),
-            ),
             IconButton(
               tooltip: 'Clear traffic',
               onPressed: () => _confirmClear(context, inspector),
@@ -210,7 +207,7 @@ class _InspectorWorkspaceState extends State<InspectorWorkspace>
                         controller: _search,
                         decoration: InputDecoration(
                           filled: true,
-                          fillColor: theme.colorScheme.surfaceContainerLow,
+                          fillColor: inspectorSurfaceLow,
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(14),
                             borderSide: BorderSide.none,

@@ -1,3 +1,13 @@
+## 0.3.0
+
+- Default to full supported payload capture. A positive `maxPayloadBytes` retains the configured cap.
+
+## 0.2.3
+
+- Lower the declared SDK minimums to Dart 3.3 and Flutter 3.19.
+- Record the Web platform on browser events and preserve it in capture JSON and history.
+- Allow `maxPayloadBytes: 0` for full supported live payloads while applying redaction.
+
 ## 0.2.2
 
 - Add showSensitiveValues for live details while keeping captured events redacted.

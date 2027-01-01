@@ -82,26 +82,29 @@ Object? httpRequestPreview(
   if (protocol == NetworkProtocol.grpcWeb) return null;
   if (protocol != NetworkProtocol.graphQl) return body;
   Object? summary(Object? value) => switch (value) {
-    Map envelope => {
-      if (envelope['operationName'] case final String name)
-        'operationName': name,
-      if (envelope['variables'] case final Map variables)
-        'variables': variables,
-      if (envelope['extensions'] case final Map extensions)
-        'extensions': extensions,
-    },
-    List batch => batch.take(32).map(summary).toList(),
-    _ => null,
-  };
+        Map envelope => {
+            if (envelope['operationName'] case final String name)
+              'operationName': name,
+            if (envelope['variables'] case final Map variables)
+              'variables': variables,
+            if (envelope['extensions'] case final Map extensions)
+              'extensions': extensions,
+          },
+        List batch =>
+          (previewLimit == 0 ? batch : batch.take(32)).map(summary).toList(),
+        _ => null,
+      };
   return summary(_boundedJson(body, previewLimit));
 }
 
 Object? _boundedJson(Object? body, int limit) {
-  if (body is Uint8List && body.length <= limit) {
+  if (body is Uint8List && (limit == 0 || body.length <= limit)) {
     body = utf8.decode(body, allowMalformed: true);
   }
   if (body is! String) return body;
-  if (body.length > limit || utf8.encode(body).length > limit) return null;
+  if (limit > 0 && (body.length > limit || utf8.encode(body).length > limit)) {
+    return null;
+  }
   try {
     return jsonDecode(body);
   } on FormatException {
