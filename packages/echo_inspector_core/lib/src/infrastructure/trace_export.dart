@@ -41,6 +41,7 @@ String encodeEchoTrace(Iterable<NetworkEvent> events, {bool pretty = false}) {
           if (event.streamElapsed case final elapsed?)
             'streamElapsedUs': elapsed.inMicroseconds,
           if (event.client case final value?) 'client': value,
+          if (event.screen case final value?) 'screen': value,
           if (event.bodyBytes case final value?) 'bodyBytes': value,
           if (event.headers.isNotEmpty) 'headers': event.headers,
           if (event.details case final value?) 'details': value,

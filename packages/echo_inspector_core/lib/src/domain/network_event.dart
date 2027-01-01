@@ -28,6 +28,7 @@ final class NetworkEvent {
     this.headersElapsed,
     this.streamElapsed,
     this.client,
+    this.screen,
     this.bodyBytes,
     Map<String, String> headers = const {},
     this.details,
@@ -63,6 +64,9 @@ final class NetworkEvent {
   /// Time from response headers to an observed stream termination.
   final Duration? streamElapsed;
   final String? client;
+
+  /// The app screen that was open when the call started, when known.
+  final String? screen;
 
   /// Body length observed by the adapter, when available.
   final int? bodyBytes;

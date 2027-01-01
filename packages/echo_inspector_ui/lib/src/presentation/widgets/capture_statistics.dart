@@ -4,19 +4,15 @@ import 'package:flutter/material.dart';
 
 import '../models/inspection_entry.dart';
 import 'capture_distribution.dart';
-import '../models/traffic_insight.dart';
-import 'traffic_insights.dart';
 
 /// Summarizes captured HTTP outcomes, request timings, and stream timings.
 class CaptureStatistics extends StatelessWidget {
   const CaptureStatistics({
     super.key,
     required this.entries,
-    required this.onOpen,
   });
 
   final List<InspectionEntry> entries;
-  final ValueChanged<InspectionEntry> onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -136,7 +132,6 @@ class CaptureStatistics extends StatelessWidget {
             counts: methods,
             total: calls.length,
           ),
-          TrafficInsights(insights: findTrafficInsights(calls), onOpen: onOpen),
         ],
       ],
     );

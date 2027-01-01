@@ -10,10 +10,10 @@ import 'package:http/http.dart' as http;
 /// Exercises the same adapters against public APIs or the local test fixture.
 class DemoNetwork {
   DemoNetwork(this.inspector, {this.fixture})
-    : _dio = Dio(
-        BaseOptions(connectTimeout: _timeout, receiveTimeout: _timeout),
-      )..interceptors.add(InspectorDioInterceptor(inspector)),
-      _http = InspectorHttpClient(inspector, http.Client());
+      : _dio = Dio(
+          BaseOptions(connectTimeout: _timeout, receiveTimeout: _timeout),
+        )..interceptors.add(InspectorDioInterceptor(inspector)),
+        _http = InspectorHttpClient(inspector, http.Client());
 
   static const _timeout = Duration(seconds: 10);
   static final _rest = Uri.https('jsonplaceholder.typicode.com');
@@ -36,8 +36,7 @@ class DemoNetwork {
   }
 
   Future<String> checkHttpMethod(String method) async {
-    final url =
-        fixture?.resolve('/orders') ??
+    final url = fixture?.resolve('/orders') ??
         (method == 'HEAD'
             ? Uri.https('httpbingo.org', '/head')
             : _rest.resolve('/posts'));
@@ -69,10 +68,10 @@ class DemoNetwork {
     );
     final String? body = switch (method) {
       'POST' || 'PUT' => jsonEncode({
-        'title': 'ECHO HTTP sample',
-        'body': 'A demo post',
-        'userId': 1,
-      }),
+          'title': 'ECHO HTTP sample',
+          'body': 'A demo post',
+          'userId': 1,
+        }),
       'PATCH' => jsonEncode({'title': 'Patched with package:http'}),
       _ => null,
     };

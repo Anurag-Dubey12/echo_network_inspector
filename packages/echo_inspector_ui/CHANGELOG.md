@@ -1,3 +1,11 @@
+## 0.3.3
+
+- Add the **Problems** tab, bug reports, and a token viewer.
+- Add a screen filter and `screen:` search.
+- Add `EchoInspector(captureAllHttp: true)` and `screenName`.
+- Import and share mocks, and send simulated WebSocket messages from **Simulate**.
+- Share a capture as a Flutter test.
+
 ## 0.3.2
 
 - Create, edit, and switch mocks from a captured call or the Simulate screen.

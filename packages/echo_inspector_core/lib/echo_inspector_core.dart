@@ -9,8 +9,13 @@ export 'src/application/echo_breakpoints.dart'
         EchoPausedCall;
 export 'src/application/echo_capture_server.dart' show EchoCaptureServer;
 export 'src/application/echo_mocks.dart' show EchoMocks;
+export 'src/application/echo_sockets.dart'
+    show EchoSocketConnection, EchoSockets;
 export 'src/application/inspector.dart'
     show EchoNetworkInspector, NetworkRecorder;
+export 'src/application/mock_set_codec.dart'
+    show decodeEchoMocks, encodeEchoMocks;
+export 'src/application/track_operation.dart' show EchoOperations;
 export 'src/domain/echo_history_store.dart';
 export 'src/domain/echo_breakpoint.dart' show EchoBreakpoint;
 export 'src/domain/echo_mock.dart' show EchoMock;

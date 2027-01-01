@@ -4,9 +4,11 @@ import 'package:flutter/services.dart';
 import 'package:echo_inspector_core/diagnostics.dart';
 import 'package:echo_inspector_core/echo_inspector_core.dart';
 import '../../infrastructure/capture_report.dart';
+import '../dialogs/socket_message_dialog.dart';
 import '../enums/timeline_selection.dart';
 import '../models/activity_query.dart';
 import '../models/inspection_entry.dart';
+import '../models/jwt_token.dart';
 import '../models/mock_draft.dart';
 import '../widgets/entry_details/entry_details_fields.dart';
 import '../widgets/entry_details/entry_details_heading.dart';
@@ -19,6 +21,7 @@ import '../widgets/replay_call_button.dart';
 import '../widgets/share_capture_button.dart';
 import 'breakpoint_editor_page.dart';
 import 'mock_editor_page.dart';
+import 'token_page.dart';
 
 class EntryDetailsPage extends StatelessWidget {
   const EntryDetailsPage({
@@ -143,6 +146,7 @@ class EntryDetailsPage extends StatelessWidget {
               label: const Text('Pause next time'),
             ),
           ],
+          if (liveInspector != null) ..._liveActions(context, liveInspector),
           if (entry.trace != null)
             TextButton.icon(
               onPressed: () => Navigator.pop(context, TimelineSelection.flow),
@@ -177,6 +181,7 @@ class EntryDetailsPage extends StatelessWidget {
           },
           if ((entry.sent?.client ?? event.client) case final value?)
             'Client': value,
+          if (entry.screen case final screen?) 'Screen': screen,
           if (entry.platform case final platform?)
             'Platform': platform.displayName,
           if (entry.mocked) 'Mocked by ECHO': 'Yes',
@@ -205,6 +210,37 @@ class EntryDetailsPage extends StatelessWidget {
           ),
         ),
       ],
+    ];
+  }
+
+  List<Widget> _liveActions(
+    BuildContext context,
+    EchoNetworkInspector inspector,
+  ) {
+    final tokens = findTokens(entry, inspector);
+    final socket = entry.event.phase != NetworkPhase.received
+        ? null
+        : inspector.sockets.connections
+            .where((connection) => connection.session == entry.session)
+            .firstOrNull;
+    return [
+      if (tokens.isNotEmpty)
+        TextButton.icon(
+          onPressed: () => openTokens(context, tokens),
+          icon: const Icon(Icons.key_outlined, size: 18),
+          label: Text(tokens.length == 1 ? 'View token' : 'View tokens'),
+        ),
+      if (socket != null)
+        TextButton.icon(
+          onPressed: () => showSocketMessageDialog(
+            context,
+            inspector.sockets,
+            socket,
+            initialText: inspector.payloadForDisplay(entry.event) ?? '',
+          ),
+          icon: const Icon(Icons.move_to_inbox_outlined, size: 18),
+          label: const Text('Edit and send to app'),
+        ),
     ];
   }
 

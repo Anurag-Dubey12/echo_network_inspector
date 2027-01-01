@@ -3,11 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'package:echo_inspector_core/echo_inspector_core.dart';
+import '../infrastructure/app_screenshot.dart';
 import 'dialogs/clear_traffic_dialog.dart';
 import 'enums/inspector_panel.dart';
 import 'enums/launcher_action.dart';
 import 'inspector_workspace.dart';
 import 'models/unseen_failures.dart';
+import 'pages/bug_report_page.dart';
 import 'widgets/inspector_launcher.dart';
 import 'widgets/launcher_actions.dart';
 
@@ -16,7 +18,8 @@ import 'widgets/launcher_actions.dart';
 /// Install this in [MaterialApp.builder] and pass the app's [NavigatorState]
 /// key. The total matches the unfiltered Traffic list. An HTTP exchange counts
 /// once, and each socket or WebView event outside an HTTP exchange counts once.
-/// Hold the counter to open Statistics or clear the capture. Set
+/// Hold the counter to open Statistics, report a bug, or clear the
+/// capture. Set
 /// [EchoNetworkInspector.showOverlayBubble] to false to hide the counter.
 class EchoInspectorOverlay extends StatefulWidget {
   const EchoInspectorOverlay({
@@ -55,6 +58,7 @@ class _EchoInspectorOverlayState extends State<EchoInspectorOverlay> {
       return;
     }
     final inspector = widget.inspector;
+    rememberAppScreen(inspector, context);
     final selectedPanel = ValueNotifier(panel ?? InspectorPanel.traffic);
     final route = MaterialPageRoute<void>(
       builder: (_) => InspectorWorkspace.live(
@@ -69,6 +73,7 @@ class _EchoInspectorOverlayState extends State<EchoInspectorOverlay> {
     unawaited(route.completed.whenComplete(selectedPanel.dispose));
     await popped;
     if (identical(_inspectorRoute, route)) _inspectorRoute = null;
+    forgetAppScreen(inspector);
     UnseenFailures.of(inspector).markSeen(inspector);
     if (mounted) setState(() {});
   }
@@ -78,6 +83,10 @@ class _EchoInspectorOverlayState extends State<EchoInspectorOverlay> {
     final menuContext = widget.navigatorKey.currentState?.overlay?.context;
     if (menuContext == null) return;
     final inspector = widget.inspector;
+    // Under an open inspector, the app's own screen is already kept.
+    if (!(_inspectorRoute?.isActive ?? false)) {
+      rememberAppScreen(inspector, context);
+    }
     setState(() => _showingActions = true);
     try {
       final action = await showLauncherActions(
@@ -92,6 +101,12 @@ class _EchoInspectorOverlayState extends State<EchoInspectorOverlay> {
       }
 
       switch (action) {
+        case LauncherAction.reportBug:
+          final navigator = widget.navigatorKey.currentState;
+          if (navigator != null) {
+            unawaited(openBugReport(navigator, inspector)
+                .whenComplete(() => forgetAppScreen(inspector)));
+          }
         case LauncherAction.statistics:
           unawaited(_open(panel: InspectorPanel.statistics));
         case LauncherAction.clear:

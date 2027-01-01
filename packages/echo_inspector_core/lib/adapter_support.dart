@@ -2,6 +2,8 @@
 library;
 
 export 'src/application/background.dart' show runOnEvents;
+export 'src/application/http_call_claims.dart'
+    show HttpCallClaim, HttpCallClaims, httpCallClaims;
 export 'src/application/http_capture_metadata.dart';
 export 'src/infrastructure/http/sse_decoder.dart' show SseDecoder;
 export 'src/infrastructure/http/response_stream.dart'

@@ -27,7 +27,23 @@ class InspectorNavigation {
   OverlayEntry? _entry;
   bool _disposed = false;
 
+  String? _lastPage;
+
+  /// The name of the visible page. A dialog or sheet belongs to its page.
+  String? get currentScreen {
+    Route<dynamic>? top;
+    // Returning true keeps every route. This is the public way to read the top.
+    navigatorKey.currentState?.popUntil((route) {
+      top = route;
+      return true;
+    });
+    if (top != null && top is! PopupRoute) _lastPage = top!.settings.name;
+    return _lastPage;
+  }
+
   void _syncOverlay(Duration _) {
+    // Remember the page under a dialog that opens before the next call.
+    currentScreen;
     if (_disposed || !inspector.isCapturing) {
       _removeEntry();
       return;

@@ -1,3 +1,7 @@
+## 0.3.2
+
+- Keep calls from appearing twice when automatic capture is on.
+
 ## 0.3.1
 
 - Apply ECHO mock responses, connection errors, and delays.

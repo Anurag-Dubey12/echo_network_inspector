@@ -5,6 +5,7 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'package:echo_inspector_core/echo_inspector_core.dart';
 
+import 'inspector_web_socket_events.dart';
 import 'inspector_web_socket_sink.dart';
 
 /// Observes a WebSocket without consuming its single-subscription stream.
@@ -26,7 +27,13 @@ class InspectorWebSocketChannel extends StreamChannelMixin<dynamic>
 
     final session = inspector.beginCaptureSession();
     var closed = false;
-    void record(NetworkPhase phase, {Object? payload, String? details}) {
+    void Function()? disconnect;
+    void record(
+      NetworkPhase phase, {
+      Object? payload,
+      String? details,
+      bool mocked = false,
+    }) {
       inspector.record(
         session: session.id,
         trace: session.trace,
@@ -36,12 +43,14 @@ class InspectorWebSocketChannel extends StreamChannelMixin<dynamic>
         uri: uri,
         payload: payload,
         details: details,
+        mocked: mocked,
       );
     }
 
     void recordClose() {
       if (closed) return;
       closed = true;
+      disconnect?.call();
       final code = channel.closeCode;
       record(NetworkPhase.closed, details: code == null ? null : 'Code $code');
     }
@@ -63,20 +72,23 @@ class InspectorWebSocketChannel extends StreamChannelMixin<dynamic>
         onError: (Object error, StackTrace _) => recordError(error),
       ),
     );
-    stream = channel.stream.transform(
-      StreamTransformer.fromHandlers(
-        handleData: (message, target) {
-          record(NetworkPhase.received, payload: message);
-          target.add(message);
-        },
-        handleError: (error, stack, target) {
-          recordError(error);
-          target.addError(error, stack);
-        },
-        handleDone: (target) {
-          recordClose();
-          target.close();
-        },
+    stream = Stream.eventTransformed(
+      channel.stream,
+      (target) => InspectorWebSocketEvents(
+        target,
+        connect: (deliver) => disconnect = inspector.sockets.register(
+          EchoSocketConnection(
+            session: session.id,
+            url: '${uri.replace(userInfo: '')}'.split('?').first,
+            deliver: (message) {
+              record(NetworkPhase.received, payload: message, mocked: true);
+              deliver(message);
+            },
+          ),
+        ),
+        onMessage: (message) => record(NetworkPhase.received, payload: message),
+        onError: recordError,
+        onDone: recordClose,
       ),
     );
     sink = InspectorWebSocketSink(
@@ -89,11 +101,12 @@ class InspectorWebSocketChannel extends StreamChannelMixin<dynamic>
     EchoNetworkInspector inspector,
     Uri uri, {
     Iterable<String>? protocols,
-  }) => InspectorWebSocketChannel(
-    inspector,
-    uri,
-    WebSocketChannel.connect(uri, protocols: protocols),
-  );
+  }) =>
+      InspectorWebSocketChannel(
+        inspector,
+        uri,
+        WebSocketChannel.connect(uri, protocols: protocols),
+      );
 
   final WebSocketChannel _channel;
 

@@ -1,7 +1,7 @@
 name: echo_inspector_core
 repository: https://github.com/Anurag-Dubey12/echo_network_inspector
 description: Capture, redact, and export network events for ECHO Inspector.
-version: 0.3.1
+version: 0.3.2
 
 environment:
   sdk: ^3.3.0

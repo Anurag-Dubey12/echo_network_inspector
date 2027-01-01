@@ -1,3 +1,4 @@
+import 'package:echo_inspector_core/auto_capture.dart';
 import 'package:echo_inspector_core/diagnostics.dart';
 import 'package:echo_inspector_core/echo_inspector_core.dart';
 import 'package:flutter/material.dart';
@@ -11,7 +12,9 @@ import 'inspector_theme.dart';
 /// the app. Dispose the inspector when its owner is finished.
 class EchoInspector extends EchoNetworkInspector {
   /// Set [captureLogs] to show debugPrint output and uncaught errors beside
-  /// traffic. See [captureAppLogs].
+  /// traffic. See [captureAppLogs]. Set [captureAllHttp] to record dart:io HTTP
+  /// calls that no adapter records, including `Image.network`. See
+  /// [attachEchoAutoCapture].
   EchoInspector({
     super.enabled,
     super.showOverlayBubble,
@@ -27,11 +30,13 @@ class EchoInspector extends EchoNetworkInspector {
     GlobalKey<NavigatorState>? navigatorKey,
     bool showWhenEmpty = true,
     bool captureLogs = false,
+    bool captureAllHttp = false,
     ThemeMode themeMode = ThemeMode.dark,
   }) {
     echoInspectorThemeMode.value = themeMode;
     if (isCapturing) attachEchoInspectorVmService(this);
     if (captureLogs) captureAppLogs();
+    if (captureAllHttp) _stopAutoCapture = attachEchoAutoCapture(this);
     _navigation = InspectorNavigation(
       inspector: this,
       navigatorKey: navigatorKey,
@@ -40,12 +45,22 @@ class EchoInspector extends EchoNetworkInspector {
   }
 
   late final InspectorNavigation _navigation;
+  void Function()? _stopAutoCapture;
+
+  /// Names the current screen when its route has no useful name.
+  ///
+  /// Set this from tab or router callbacks. Null returns to the route name.
+  String? screenName;
+
+  @override
+  String? get currentScreen => screenName ?? _navigation.currentScreen;
 
   /// Pass this key to the root navigator. An existing key can be reused.
   GlobalKey<NavigatorState> get navigatorKey => _navigation.navigatorKey;
 
   @override
   void dispose() {
+    _stopAutoCapture?.call();
     detachEchoInspectorVmService(this);
     _navigation.dispose();
     super.dispose();

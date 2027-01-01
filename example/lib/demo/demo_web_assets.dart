@@ -8,6 +8,8 @@ const _assetPaths = {
 /// Loads the same page for the bundled WebView and the standalone local server.
 Future<Map<String, String>> loadDemoWebAssets(
   Future<String> Function(String path) read,
-) async => {
-  for (final entry in _assetPaths.entries) entry.key: await read(entry.value),
-};
+) async =>
+    {
+      for (final entry in _assetPaths.entries)
+        entry.key: await read(entry.value),
+    };

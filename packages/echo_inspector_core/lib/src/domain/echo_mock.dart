@@ -124,6 +124,20 @@ final class EchoMock {
         enabled: enabled,
       );
 
+  /// The same outcome for a different endpoint.
+  EchoMock forEndpoint(String url, {String? method, String? operation}) =>
+      EchoMock._(
+        url: url,
+        method: method,
+        operation: operation,
+        outcome: outcome,
+        statusCode: statusCode,
+        headers: headers,
+        bodyBytes: bodyBytes,
+        delay: delay,
+        enabled: enabled,
+      );
+
   static Uint8List _encodeBody(Object? body) => switch (body) {
         null => Uint8List(0),
         final String text => utf8.encode(text),

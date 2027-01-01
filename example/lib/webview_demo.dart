@@ -109,13 +109,14 @@ class _WebViewDemoState extends State<WebViewDemo> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('WebView demo')),
-    body: switch (_error) {
-      final String error => Center(
-        child: Padding(padding: const EdgeInsets.all(24), child: Text(error)),
-      ),
-      null when _ready => WebViewWidget(controller: _controller),
-      null => const Center(child: CircularProgressIndicator()),
-    },
-  );
+        appBar: AppBar(title: const Text('WebView demo')),
+        body: switch (_error) {
+          final String error => Center(
+              child: Padding(
+                  padding: const EdgeInsets.all(24), child: Text(error)),
+            ),
+          null when _ready => WebViewWidget(controller: _controller),
+          null => const Center(child: CircularProgressIndicator()),
+        },
+      );
 }

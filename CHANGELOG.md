@@ -1,3 +1,16 @@
+## 0.8.0
+
+- Record Dart HTTP calls from clients you did not connect, including `Image.network`, with `EchoInspector(captureAllHttp: true)`.
+- Review failing, slow, large, duplicate, and N+1 calls with advice in the new **Problems** tab. It replaces **Repeated traffic** in Statistics.
+- Show the screen that made each call and filter by it. Set `inspector.screenName` for nested routers and tabs.
+- Share a bug report: one HTML file with notes, a screenshot, calls, logs, and device details that ECHO can open again.
+- Keep mocks after a restart with `inspector.mocks.attachStore`, and share or import them as a file.
+- Turn a capture or flow into a Flutter test.
+- Decode JWTs and check their expiry in call details. Tokens stay masked in shared data.
+- Send simulated WebSocket messages to the app.
+- Record any SDK call with `inspector.track`.
+- Add separate `echo_inspector_grpc`, `echo_inspector_mqtt`, and `echo_inspector_firestore` packages.
+
 ## 0.7.0
 
 - Mock Dio and package:http calls with a response, a connection error, or extra delay. Open a captured call and choose **Mock this call**, or add an `EchoMock` in code.

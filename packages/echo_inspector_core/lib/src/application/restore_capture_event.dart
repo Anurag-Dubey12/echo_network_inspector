@@ -55,6 +55,7 @@ NetworkEvent restoreCaptureEvent(
     headersElapsed: event.headersElapsed,
     streamElapsed: event.streamElapsed,
     client: event.client == null ? null : sanitizer.label(event.client!),
+    screen: event.screen == null ? null : sanitizer.label(event.screen!),
     bodyBytes: event.bodyBytes,
     headers: sanitizer.headers(event.headers),
     details: event.details == null ? null : sanitizer.details(event.details!),

@@ -22,6 +22,9 @@ final _resourceId = RegExp(
 final _idKey = RegExp(r'(?:^id$|[_-]id$|Id$|ID$)');
 const _window = Duration(seconds: 2);
 
+/// Whether a path segment looks like a record ID.
+bool isResourceId(String segment) => _resourceId.hasMatch(segment);
+
 /// Finds repeated successful reads and likely fan-out within the same context.
 List<TrafficInsight> findTrafficInsights(List<InspectionEntry> entries) {
   final buckets = <({Object context, String endpoint, bool fanOut}),

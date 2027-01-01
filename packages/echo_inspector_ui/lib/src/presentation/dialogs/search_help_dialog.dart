@@ -20,6 +20,8 @@ Future<void> showSearchHelpDialog(BuildContext context) => showDialog<void>(
             SizedBox(height: 8),
             SelectableText('flow:"Checkout flow" platform:web'),
             SizedBox(height: 8),
+            SelectableText('screen:/checkout status:error'),
+            SizedBox(height: 8),
             SelectableText('body:ORD-1042 duration:>500 -host:cdn'),
             SizedBox(height: 14),
             Text(
@@ -27,7 +29,7 @@ Future<void> showSearchHelpDialog(BuildContext context) => showDialog<void>(
             ),
             SizedBox(height: 8),
             Text(
-              'Filters include status, method, host, path, body, header, duration, is:mocked, is:log, level, flow, protocol, source, platform, phase, and event. Use quotes around values with spaces.',
+              'Filters include status, method, host, path, screen, body, header, duration, is:mocked, is:log, level, flow, protocol, source, platform, phase, and event. Use quotes around values with spaces.',
             ),
           ],
         ),

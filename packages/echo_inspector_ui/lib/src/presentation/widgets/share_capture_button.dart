@@ -20,6 +20,7 @@ class ShareCaptureButton extends StatefulWidget {
     required this.label,
     this.jsonFileLabel = 'Share JSON file',
     this.onOpenCapture,
+    this.onReportBug,
   });
 
   final List<NetworkEvent> Function() events;
@@ -27,6 +28,7 @@ class ShareCaptureButton extends StatefulWidget {
   final String label;
   final String jsonFileLabel;
   final Future<void> Function()? onOpenCapture;
+  final Future<void> Function()? onReportBug;
 
   @override
   State<ShareCaptureButton> createState() => _ShareCaptureButtonState();
@@ -55,6 +57,11 @@ class _ShareCaptureButtonState extends State<ShareCaptureButton> {
           ),
         ),
         itemBuilder: (_) => [
+          if (widget.onReportBug != null)
+            const PopupMenuItem(
+              value: CaptureShareAction.bugReport,
+              child: Text('Report a bug (.html)'),
+            ),
           const PopupMenuItem(
             value: CaptureShareAction.report,
             child: Text('Share report'),
@@ -85,12 +92,20 @@ class _ShareCaptureButtonState extends State<ShareCaptureButton> {
             value: CaptureShareAction.harFile,
             child: Text('Share HTTP archive (.har)'),
           ),
+          const PopupMenuItem(
+            value: CaptureShareAction.testFile,
+            child: Text('Share Flutter test (.dart)'),
+          ),
         ],
       );
 
   Future<void> _share(CaptureShareAction action) async {
     if (action == CaptureShareAction.openCapture) {
       await widget.onOpenCapture?.call();
+      return;
+    }
+    if (action == CaptureShareAction.bugReport) {
+      await widget.onReportBug?.call();
       return;
     }
     final events = widget.events();
@@ -100,7 +115,9 @@ class _ShareCaptureButtonState extends State<ShareCaptureButton> {
     }
 
     final har = action == CaptureShareAction.harFile;
+    final test = action == CaptureShareAction.testFile;
     final asFile = har ||
+        test ||
         action == CaptureShareAction.reportFile ||
         action == CaptureShareAction.jsonFile;
     final json = action == CaptureShareAction.json ||
@@ -113,6 +130,8 @@ class _ShareCaptureButtonState extends State<ShareCaptureButton> {
     try {
       final content = switch (action) {
         CaptureShareAction.harFile => await runOnEvents(encodeEchoHar, events),
+        CaptureShareAction.testFile =>
+          await runOnEvents(encodeEchoFlowTest, events),
         CaptureShareAction.json ||
         CaptureShareAction.jsonFile =>
           await runOnEvents(_encodePretty, events),
@@ -121,9 +140,11 @@ class _ShareCaptureButtonState extends State<ShareCaptureButton> {
       if (!mounted) return;
       final copied = har
           ? 'HAR copied'
-          : json
-              ? 'JSON copied'
-              : 'Report copied';
+          : test
+              ? 'Test copied'
+              : json
+                  ? 'JSON copied'
+                  : 'Report copied';
       if (action == CaptureShareAction.copyReport || kIsWeb && !asFile) {
         await _copy(content, copied);
         return;
@@ -135,7 +156,11 @@ class _ShareCaptureButtonState extends State<ShareCaptureButton> {
               ? widget.fileName
               : widget.fileName.replaceFirst(
                   RegExp(r'\.json$'),
-                  har ? '.har' : '.txt',
+                  har
+                      ? '.har'
+                      : test
+                          ? '_test.dart'
+                          : '.txt',
                 ),
           mimeType: json || har ? 'application/json' : 'text/plain',
           asFile: asFile,

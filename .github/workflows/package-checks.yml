@@ -49,6 +49,12 @@ jobs:
       - run: flutter test --no-pub
         working-directory: packages/echo_inspector_native
       - run: flutter test --no-pub
+        working-directory: packages/echo_inspector_grpc
+      - run: flutter test --no-pub
+        working-directory: packages/echo_inspector_mqtt
+      - run: flutter test --no-pub
+        working-directory: packages/echo_inspector_firestore
+      - run: flutter test --no-pub
         working-directory: example
       - name: Check the DevTools extension
         if: matrix.flutter == 'stable'
@@ -71,7 +77,10 @@ jobs:
           - .
           - packages/echo_inspector_core
           - packages/echo_inspector_dio
+          - packages/echo_inspector_firestore
+          - packages/echo_inspector_grpc
           - packages/echo_inspector_http
+          - packages/echo_inspector_mqtt
           - packages/echo_inspector_native
           - packages/echo_inspector_ui
           - packages/echo_inspector_websocket

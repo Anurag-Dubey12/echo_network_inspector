@@ -110,6 +110,7 @@ NetworkEvent _decodeEvent(Object? value) {
         ? null
         : Duration(microseconds: streamElapsedUs),
     client: _optional<String>(value, 'client'),
+    screen: _optional<String>(value, 'screen'),
     bodyBytes: bodyBytes,
     headers: {
       if (headers != null)

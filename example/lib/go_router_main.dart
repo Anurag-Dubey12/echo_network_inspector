@@ -64,6 +64,10 @@ class _EchoGoRouterDemoState extends State<EchoGoRouterDemo> {
   @override
   void initState() {
     super.initState();
+    _router.routerDelegate.addListener(() {
+      _inspector.screenName =
+          _router.routerDelegate.currentConfiguration.uri.path;
+    });
     _dio = createDemoAuthClient(
       _inspector,
       onLogout: () {

@@ -1,0 +1,17 @@
+name: echo_inspector_grpc
+repository: https://github.com/Anurag-Dubey12/echo_network_inspector
+description: Optional gRPC interceptor for ECHO Network Inspector. Records unary and streaming calls.
+version: 0.1.0
+
+environment:
+  sdk: ^3.3.0
+  flutter: '>=3.19.0'
+
+dependencies:
+  grpc: '>=4.0.0 <6.0.0'
+  echo_inspector_core: ^0.3.2
+
+dev_dependencies:
+  flutter_lints: '>=4.0.0 <7.0.0'
+  flutter_test:
+    sdk: flutter

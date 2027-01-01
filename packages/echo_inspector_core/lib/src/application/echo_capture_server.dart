@@ -48,6 +48,11 @@ final class EchoCaptureServer {
     return EchoCaptureServer._(name, replies, skipped);
   }
 
+  /// Serves [mocks] in order, for tests. Each keeps its own matching rules.
+  EchoCaptureServer.fromMocks(List<EchoMock> mocks, {this.name})
+      : _replies = [for (final mock in mocks) _MockReply(mock)],
+        skippedCount = 0;
+
   EchoCaptureServer._(this.name, this._replies, this.skippedCount);
 
   final String? name;
@@ -56,6 +61,9 @@ final class EchoCaptureServer {
   /// Calls left out because they were unfinished, streamed, or not fully saved.
   final int skippedCount;
   int get responseCount => _replies.length;
+
+  /// The saved responses as mocks for the endpoints they answer.
+  List<EchoMock> get responses => [for (final reply in _replies) reply.rule];
 
   /// Starts every endpoint from its first saved response again.
   void restart() {
@@ -121,7 +129,7 @@ final class EchoCaptureServer {
         body: result.payload,
       );
     }
-    return _Reply(
+    return _SavedReply(
       method: call.label.toUpperCase(),
       uri: uri,
       operation: _operation(call),
@@ -145,8 +153,33 @@ final class _Exchange {
   NetworkEvent? result;
 }
 
-final class _Reply {
-  _Reply({
+sealed class _Reply {
+  /// What the client receives.
+  EchoMock get mock;
+
+  /// The same answer as a rule for its endpoint.
+  EchoMock get rule;
+  bool used = false;
+
+  bool matches(String method, Uri uri, String? operation);
+}
+
+final class _MockReply extends _Reply {
+  _MockReply(this.mock);
+
+  @override
+  final EchoMock mock;
+
+  @override
+  EchoMock get rule => mock;
+
+  @override
+  bool matches(String method, Uri uri, String? operation) =>
+      mock.matches(method, uri, operation: operation);
+}
+
+final class _SavedReply extends _Reply {
+  _SavedReply({
     required this.method,
     required this.uri,
     required this.operation,
@@ -156,10 +189,18 @@ final class _Reply {
   final String method;
   final Uri uri;
   final String? operation;
+  @override
   final EchoMock mock;
   final Map<String, List<String>> _query;
-  bool used = false;
 
+  @override
+  EchoMock get rule => mock.forEndpoint(
+        '${endpointHost(uri)}${_path(uri)}',
+        method: method,
+        operation: operation,
+      );
+
+  @override
   bool matches(String method, Uri uri, String? operation) {
     if (this.method != method.toUpperCase() ||
         this.operation != operation ||

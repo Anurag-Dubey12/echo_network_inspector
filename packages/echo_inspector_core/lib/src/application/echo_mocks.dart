@@ -2,14 +2,17 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart' show ChangeNotifier;
 
+import '../domain/echo_history_store.dart';
 import '../domain/echo_mock.dart';
 import '../domain/enums/echo_network_preset.dart';
 import 'echo_capture_server.dart';
+import 'mock_set_codec.dart';
 
 /// Simulated responses and network conditions for one inspector.
 ///
 /// A matching rule answers first, then the capture server, then the network
-/// preset. Everything resets when the app restarts.
+/// preset. Rules last beyond a restart only after [attachStore]. The server and
+/// the preset always reset.
 class EchoMocks extends ChangeNotifier {
   final _rules = <EchoMock>[];
   bool _disposed = false;
@@ -56,6 +59,67 @@ class EchoMocks extends ChangeNotifier {
   List<EchoMock> get rules => List.unmodifiable(_rules);
 
   int get activeCount => _rules.where((rule) => rule.enabled).length;
+
+  /// Restores saved rules from [store] and saves every later change to it.
+  ///
+  /// Add rules written in code first. A saved copy of one is not added twice.
+  Future<void> attachStore(
+    EchoHistoryStore store, {
+    void Function(Object error, StackTrace stack)? onError,
+  }) async {
+    if (_disposed) return;
+    if (_store != null) throw StateError('Attach a mock store only once.');
+    _store = store;
+    try {
+      final saved = await store.read();
+      if (saved != null) import(decodeEchoMocks(saved));
+    } catch (_) {
+      _store = null;
+      rethrow;
+    }
+    if (_disposed) return;
+    _saved = encodeEchoMocks(_rules);
+    _onStoreError = onError;
+    addListener(_save);
+  }
+
+  EchoHistoryStore? _store;
+  String? _saved;
+  void Function(Object, StackTrace)? _onStoreError;
+  Future<void> _saving = Future.value();
+
+  void _save() {
+    final next = encodeEchoMocks(_rules);
+    if (next == _saved) return;
+    _saved = next;
+    // Writes run in order, so the newest rules are always stored last.
+    _saving = _saving
+        .then((_) => _store!.write(next))
+        .catchError((Object error, StackTrace stack) {
+      _saved = null;
+      _onStoreError?.call(error, stack);
+    });
+  }
+
+  /// Completes when every change so far is stored.
+  Future<void> flush() => _saving;
+
+  /// Adds [mocks] after the current rules and returns how many were new.
+  int import(Iterable<EchoMock> mocks) {
+    if (_disposed) return 0;
+    final known = {
+      for (final rule in _rules) encodeEchoMocks([rule])
+    };
+    final added = [
+      for (final mock in mocks)
+        if (known.add(encodeEchoMocks([mock]))) mock,
+    ];
+    if (added.isNotEmpty) {
+      _rules.addAll(added);
+      notifyListeners();
+    }
+    return added.length;
+  }
 
   void add(EchoMock mock) {
     if (_disposed) return;

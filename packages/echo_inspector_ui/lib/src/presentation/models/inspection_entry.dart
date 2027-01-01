@@ -41,6 +41,7 @@ final class InspectionEntry {
   int get session => event.session;
   NetworkPlatform? get platform => event.platform ?? request?.platform;
   NetworkTrace? get trace => event.trace ?? request?.trace;
+  String? get screen => request?.screen ?? event.screen;
   late final Uri? uri = Uri.tryParse(event.url ?? request?.url ?? '');
   String get path {
     final value = uri?.path;
@@ -98,9 +99,17 @@ String? capturedHeader(NetworkEvent? event, String name) {
 
 /// Uses the observed body length, or the declared length when available.
 String? capturedBodySize(NetworkEvent? event) {
+  final size = capturedBodyBytes(event);
+  return size == null ? null : byteLabel(size);
+}
+
+int? capturedBodyBytes(NetworkEvent? event) {
   final size = event?.bodyBytes ??
       int.tryParse(capturedHeader(event, 'content-length') ?? '');
-  if (size == null || size < 0) return null;
+  return size == null || size < 0 ? null : size;
+}
+
+String byteLabel(int size) {
   if (size < 1024) return '$size B';
   if (size < 1024 * 1024) return '${(size / 1024).toStringAsFixed(1)} KiB';
   return '${(size / (1024 * 1024)).toStringAsFixed(1)} MiB';
