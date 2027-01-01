@@ -6,8 +6,8 @@ import '../domain/enums/network_phase.dart';
 import '../domain/enums/network_protocol.dart';
 import '../domain/enums/network_source.dart';
 import '../domain/network_event.dart';
-import '../infrastructure/http/http_capture_metadata.dart';
 import 'capture_sanitizer.dart';
+import 'http_capture_metadata.dart';
 
 /// Answers calls with the HTTP responses saved in an ECHO capture.
 ///

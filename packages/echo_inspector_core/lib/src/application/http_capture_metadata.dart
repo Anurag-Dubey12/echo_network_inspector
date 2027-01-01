@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import '../../domain/enums/network_protocol.dart';
+import '../domain/enums/network_protocol.dart';
 
 String? httpMediaType(String? header) =>
     header?.split(';').first.trim().toLowerCase();

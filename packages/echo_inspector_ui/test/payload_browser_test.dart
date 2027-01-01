@@ -11,8 +11,8 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(
         body: EntryDetailsScroll(
-          children: const [Text('Headers')],
           payload: PayloadBrowser(payload: body),
+          children: const [Text('Headers')],
         ),
       ),
     ));

@@ -3,9 +3,9 @@ import 'dart:async';
 import '../domain/echo_history_store.dart';
 import '../domain/enums/network_phase.dart';
 import '../domain/network_event.dart';
-import '../infrastructure/background.dart';
 import '../infrastructure/trace_export.dart';
 import '../infrastructure/trace_limits.dart';
+import 'background.dart';
 
 /// Serializes writes and coalesces recurring traffic into one snapshot.
 final class CaptureHistoryWriter {

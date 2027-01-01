@@ -82,8 +82,8 @@ class EntryDetailsPage extends StatelessWidget {
               ],
               if (showPayload)
                 EntryDetailsScroll(
-                  children: const [],
                   payload: _payloadPreview(context, event),
+                  children: const [],
                 ),
               if (showError)
                 EntryDetailsScroll(
@@ -212,6 +212,7 @@ class EntryDetailsPage extends StatelessWidget {
     final image = event == null ? null : inspector?.imageForDisplay(event);
     final hasBody = image == null && _hasBody(event);
     return EntryDetailsScroll(
+      payload: hasBody ? _payloadPreview(context, event!) : null,
       children: [
         ..._captureFields(context, event),
         if (image != null) ...[
@@ -222,7 +223,6 @@ class EntryDetailsPage extends StatelessWidget {
         else
           const NoBodyPreview(),
       ],
-      payload: hasBody ? _payloadPreview(context, event!) : null,
     );
   }
 
