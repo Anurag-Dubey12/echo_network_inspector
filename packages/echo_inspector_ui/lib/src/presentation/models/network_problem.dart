@@ -1,7 +1,9 @@
 import 'package:echo_inspector_core/echo_inspector_core.dart';
 
 import '../enums/problem_kind.dart';
+import 'api_change.dart';
 import 'inspection_entry.dart';
+import 'login_flow.dart';
 import 'traffic_insight.dart';
 
 /// Calls to one endpoint that share a pattern worth fixing.
@@ -81,6 +83,23 @@ List<NetworkProblem> findNetworkProblems(List<InspectionEntry> entries) {
       calls: insight.calls,
     ));
   }
+  for (final change in findApiChanges(entries)) {
+    problems.add(NetworkProblem(
+      kind: ProblemKind.changed,
+      endpoint: change.endpoint,
+      summary: _changes(change.changes),
+      calls: [change.call],
+    ));
+  }
+  final loop = findRefreshLoop(entries);
+  if (loop.isNotEmpty) {
+    problems.add(NetworkProblem(
+      kind: ProblemKind.refreshLoop,
+      endpoint: _endpoint(loop.first),
+      summary: '${loop.length} refreshes',
+      calls: loop,
+    ));
+  }
   return problems
     ..sort((a, b) {
       final urgency = a.kind.index.compareTo(b.kind.index);
@@ -89,15 +108,15 @@ List<NetworkProblem> findNetworkProblems(List<InspectionEntry> entries) {
 }
 
 String _endpoint(InspectionEntry call) {
-  final path = call.path
-      .split('/')
-      .map((segment) => isResourceId(segment) ? '{id}' : segment)
-      .join('/');
-  return '${call.event.label} ${call.origin}$path';
+  return '${call.event.label} ${call.origin}${endpointPath(call.path)}';
 }
 
 // Dio hands over decoded JSON without its size, so use the captured text then.
 int _responseSize(InspectionEntry call) =>
     capturedBodyBytes(call.result) ?? call.result?.payload?.length ?? 0;
+
+String _changes(List<String> changes) => changes.length <= 3
+    ? changes.join(', ')
+    : '${changes.take(3).join(', ')} and ${changes.length - 3} more';
 
 String _calls(int count) => '$count ${count == 1 ? 'call' : 'calls'}';

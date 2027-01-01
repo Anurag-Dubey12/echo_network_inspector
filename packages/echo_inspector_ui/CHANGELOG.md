@@ -4,7 +4,10 @@
 - Add a screen filter and `screen:` search.
 - Add `EchoInspector(captureAllHttp: true)` and `screenName`.
 - Import and share mocks, and send simulated WebSocket messages from **Simulate**.
-- Share a capture as a Flutter test.
+- Share a capture as a Flutter test or a Postman collection.
+- Add the **Login** tab, and report changed API responses and login refresh loops in **Problems**.
+- Pin calls with a note, and filter them with `is:pinned`.
+- Add `EchoInspector(captureIsolates: true)`, `safeMode`, and `onFailure`.
 
 ## 0.3.2
 

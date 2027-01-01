@@ -24,7 +24,7 @@ class CaptureProblems extends StatelessWidget {
         child: Padding(
           padding: EdgeInsets.all(16),
           child: Text(
-            'No problems found.\nECHO looks for slow, large, failing, and repeated calls.',
+            'No problems found.\nECHO looks for slow, large, failing, and repeated calls, and for changed responses.',
             textAlign: TextAlign.center,
           ),
         ),
@@ -83,6 +83,8 @@ class CaptureProblems extends StatelessWidget {
 
   IconData _icon(ProblemKind kind) => switch (kind) {
         ProblemKind.failing => Icons.error_outline,
+        ProblemKind.refreshLoop => Icons.sync_problem,
+        ProblemKind.changed => Icons.difference_outlined,
         ProblemKind.slow => Icons.hourglass_bottom,
         ProblemKind.large => Icons.file_download_outlined,
         ProblemKind.fanOut => Icons.account_tree_outlined,

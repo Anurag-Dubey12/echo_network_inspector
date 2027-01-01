@@ -11,6 +11,7 @@ class QuickFilters extends StatelessWidget {
 
   static const _filters = {
     'Errors': 'status:error',
+    'Pinned': 'is:pinned',
     'Pending': 'status:pending',
     'Slow': 'duration:>1000',
     'Logs': 'is:log',

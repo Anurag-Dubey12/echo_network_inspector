@@ -9,6 +9,14 @@
 - Decode JWTs and check their expiry in call details. Tokens stay masked in shared data.
 - Send simulated WebSocket messages to the app.
 - Record any SDK call with `inspector.track`.
+- Use mocks, network presets, saved captures, and breakpoints on every call that automatic capture sees.
+- Get an alert in **Problems** when a response field disappears, changes type, or becomes null.
+- Follow expired logins in the new **Login** tab, and find token refresh loops in **Problems**.
+- Fail a test when a screen makes too many, slow, or broken calls with `inspector.startNetworkCheck`.
+- Report failed calls from a live app with `safeMode` and `onFailure`. Headers, bodies, queries, and IDs are never stored.
+- Share calls as a Postman collection.
+- Pin calls and add notes. Pinned calls stay after **Clear traffic**.
+- Show calls from background isolates with `EchoInspector(captureIsolates: true)` and `echoForIsolate`.
 - Add separate `echo_inspector_grpc`, `echo_inspector_mqtt`, and `echo_inspector_firestore` packages.
 
 ## 0.7.0

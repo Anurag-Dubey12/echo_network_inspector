@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import '../application/capture_sanitizer.dart';
-import '../domain/enums/network_phase.dart';
+import '../application/http_exchange.dart';
 import '../domain/network_event.dart';
 import 'trace_limits.dart';
 
@@ -19,29 +19,9 @@ String encodeEchoHar(
     capturePlainText: false,
     sensitiveKeys: sensitiveKeys,
   );
-  final exchanges = <_HarExchange>[];
-  final sessions = <int, _HarExchange>{};
-  var count = 0;
-  for (final event in events) {
-    if (++count > maxEchoCaptureEvents) throw echoCaptureEventLimitError;
-    if (!event.isHttpExchange) continue;
-    if (event.phase == NetworkPhase.request) {
-      final exchange = _HarExchange(request: event);
-      exchanges.add(exchange);
-      sessions[event.session] = exchange;
-    } else {
-      final exchange = sessions.putIfAbsent(event.session, () {
-        final exchange = _HarExchange();
-        exchanges.add(exchange);
-        return exchange;
-      });
-      exchange.result = event;
-      if (event.statusCode != null) exchange.response = event;
-    }
-  }
-
+  if (events.length > maxEchoCaptureEvents) throw echoCaptureEventLimitError;
   final entries = [
-    for (final exchange in exchanges)
+    for (final exchange in pairHttpExchanges(events))
       if (exchange.toJson(sanitizer) case final entry?) entry,
   ];
   if (entries.isEmpty) {
@@ -60,23 +40,16 @@ String encodeEchoHar(
   return json;
 }
 
-final class _HarExchange {
-  _HarExchange({this.request});
-
-  final NetworkEvent? request;
-  NetworkEvent? response;
-  NetworkEvent? result;
-
+extension on HttpExchange {
   Map<String, Object?>? toJson(CaptureSanitizer sanitizer) {
-    final event = request ?? result!;
-    final uri = Uri.tryParse(event.url ?? response?.url ?? result?.url ?? '');
+    final uri = Uri.tryParse(url ?? '');
     if (uri == null ||
         !const {'http', 'https'}.contains(uri.scheme) ||
         uri.host.isEmpty) {
       return null;
     }
-    final url = sanitizer.url(uri);
-    final safeUri = Uri.tryParse(url);
+    final safeUrl = sanitizer.url(uri);
+    final safeUri = Uri.tryParse(safeUrl);
     if (safeUri == null || !safeUri.hasAuthority) return null;
     final method = event.label;
     if (!RegExp(r"^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,32}$").hasMatch(method)) {
@@ -104,11 +77,12 @@ final class _HarExchange {
     final redirect = _header(responseHeaders, 'location');
     final responseSize = _size(response, responseHeaders);
     return {
+      if (note case final text? when text.isNotEmpty) 'comment': text,
       'startedDateTime': start.toUtc().toIso8601String(),
       'time': total,
       'request': {
         'method': method,
-        'url': url,
+        'url': safeUrl,
         'httpVersion': '',
         'cookies': [],
         'headers': _pairs(requestHeaders),

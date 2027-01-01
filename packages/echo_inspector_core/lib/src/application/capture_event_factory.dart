@@ -25,10 +25,12 @@ final class CaptureEventFactory {
     required bool capturePlainText,
     required Set<String> sensitiveKeys,
     required bool keepRealValues,
+    bool metadataOnly = false,
   })  : sanitizer = CaptureSanitizer(
           maxPayloadBytes: maxPayloadBytes,
           capturePlainText: capturePlainText,
           sensitiveKeys: sensitiveKeys,
+          metadataOnly: metadataOnly,
         ),
         _display = keepRealValues
             ? CaptureSanitizer(
@@ -55,6 +57,12 @@ final class CaptureEventFactory {
       _previews[event]?.payloadFor(event) ?? event.payload;
 
   Uint8List? imageFor(NetworkEvent event) => _images[event];
+
+  /// Keeps the live previews when an entry is replaced by an equal one.
+  void movePreviews(NetworkEvent from, NetworkEvent to) {
+    _previews[to] = _previews[from];
+    _images[to] = _images[from];
+  }
 
   void clearPreviews() {
     _previews = Expando();
@@ -167,7 +175,11 @@ final class CaptureEventFactory {
       screen: _screen(screen),
       bodyBytes: bodyBytes,
       headers: sanitizer.headers(headers),
-      details: details == null ? null : sanitizer.details(details),
+      // Other sources can put message text here. HTTP reports an error type.
+      details: details == null ||
+              sanitizer.metadataOnly && source != NetworkSource.http
+          ? null
+          : sanitizer.details(details),
       payload: preview,
       payloadIncomplete: payloadIncomplete,
       mocked: mocked,
@@ -211,7 +223,9 @@ final class CaptureEventFactory {
   // A route name can carry query values, which the screen does not need.
   String? _screen(String? name) {
     final screen = name?.split('?').first.trim();
-    return screen == null || screen.isEmpty ? null : sanitizer.label(screen);
+    if (screen == null || screen.isEmpty) return null;
+    return sanitizer
+        .label(sanitizer.metadataOnly ? sanitizer.path(screen) : screen);
   }
 
   Uint8List? _imageBytes(Object? payload, String? contentType) {

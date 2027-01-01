@@ -46,8 +46,8 @@ screenshots:
     path: screenshots/waterfall.png
   - description: Report a bug with notes, a screenshot, calls, and logs in one file.
     path: screenshots/bug-report.png
-  - description: Success rate, speed, and HTTP outcomes.
-    path: screenshots/statistics.png
+  - description: An expired login, its token refresh, and the call sent again.
+    path: screenshots/login.png
   - description: GraphQL response status, headers, and formatted JSON body.
     path: screenshots/graphql-response.png
   - description: Named WebSocket events with Sent and Received labels.

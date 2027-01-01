@@ -86,6 +86,15 @@ class EntryTile extends StatelessWidget {
                             )),
                         const SizedBox(width: 6),
                       ],
+                      if (entry.pinned) ...[
+                        Icon(
+                          Icons.push_pin,
+                          size: 13,
+                          color: colors.primary,
+                          semanticLabel: 'Pinned',
+                        ),
+                        const SizedBox(width: 5),
+                      ],
                       Expanded(
                         child: Text(
                           title,
@@ -124,6 +133,16 @@ class EntryTile extends StatelessWidget {
                         ),
                       ],
                     ),
+                  if (entry.note case final note? when note.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        note,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ),
                   if (event.phase == NetworkPhase.console &&
                       (event.payload ?? event.details) != null)
                     Padding(
@@ -151,6 +170,8 @@ class EntryTile extends StatelessWidget {
                           ].join(' · '),
                           style: secondary,
                         ),
+                      if (entry.isolate case final isolate?)
+                        Text('Isolate: $isolate', style: secondary),
                       if (entry.trace case final flow?)
                         Text(
                           'Flow: ${flow.label}',

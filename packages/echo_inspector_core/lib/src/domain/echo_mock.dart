@@ -6,8 +6,9 @@ import 'enums/echo_mock_outcome.dart';
 
 /// Replaces or delays matching Dart HTTP calls while capture is active.
 ///
-/// Rules apply to clients instrumented with the Dio and package:http adapters.
-/// WebView, WebSocket, and native traffic always reaches the network.
+/// Rules apply to clients with the Dio and package:http adapters, and to every
+/// dart:io client under automatic capture. WebView, WebSocket, and native
+/// traffic always reaches the network.
 final class EchoMock {
   /// Answers a matching call without contacting the server.
   ///

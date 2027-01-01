@@ -39,9 +39,15 @@ final class DartIoCall {
   bool _finished = false;
   bool aborted = false;
 
+  /// Whether ECHO answered, delayed, or edited this call.
+  bool mocked = false;
+
   /// Marks the end of DNS lookup, connecting, and TLS. Reused connections
   /// take almost no time.
   void connected() => _connection = _stopwatch.elapsed;
+
+  void pauseClock() => _stopwatch.stop();
+  void resumeClock() => _stopwatch.start();
 
   bool keepsBody(int size) =>
       _inspector.capturePayloads &&
@@ -80,6 +86,7 @@ final class DartIoCall {
       details: connection == null
           ? null
           : 'Connected in ${connection.inMilliseconds} ms',
+      mocked: mocked,
     );
   }
 
@@ -223,6 +230,7 @@ final class DartIoCall {
       details: details,
       bodyBytes: bodyBytes,
       payload: payload,
+      mocked: mocked,
     );
   }
 }

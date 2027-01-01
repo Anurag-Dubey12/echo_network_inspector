@@ -4,6 +4,14 @@ enum ProblemKind {
     'Keeps failing',
     'Open a call to see the server’s answer. Retry with a growing delay, and show the user what went wrong.',
   ),
+  refreshLoop(
+    'Login refresh loop',
+    'The token is refreshed again and again. Stop after one failed try and ask the user to sign in.',
+  ),
+  changed(
+    'API response changed',
+    'The fields differ from earlier responses. Check that the app handles it, and ask the backend team whether it is intended.',
+  ),
   slow(
     'Slow',
     'Check the server time first. Cache the result, or show a placeholder while it loads.',

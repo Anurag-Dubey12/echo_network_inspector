@@ -6,18 +6,18 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   test('compares transport status and GraphQL outcome independently', () {
     InspectionEntry entry(int code, GraphQlOutcome outcome) => InspectionEntry(
-      NetworkEvent(
-        id: code,
-        session: code,
-        time: DateTime.utc(2026, 12, 2),
-        source: NetworkSource.http,
-        protocol: NetworkProtocol.graphQl,
-        phase: NetworkPhase.response,
-        label: 'POST',
-        statusCode: code,
-        graphQlOutcome: outcome,
-      ),
-    );
+          NetworkEvent(
+            id: code,
+            session: code,
+            time: DateTime.utc(2026, 12, 2),
+            source: NetworkSource.http,
+            protocol: NetworkProtocol.graphQl,
+            phase: NetworkPhase.response,
+            label: 'POST',
+            statusCode: code,
+            graphQlOutcome: outcome,
+          ),
+        );
     final before = entry(200, GraphQlOutcome.partial);
     expect(compareEntries(before, entry(206, GraphQlOutcome.partial)), {
       'Overview': [(label: 'HTTP status', before: '200', after: '206')],

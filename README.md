@@ -21,14 +21,16 @@ It is made for **developers** who debug APIs, **testers** who report bugs, and *
 | **Inspect** | Read headers, bodies, status, and timing for HTTP, GraphQL, WebSocket, Server-Sent Events, and WebView traffic |
 | **See everything** | Record Dart HTTP calls you did not connect, such as images and many SDKs, with one setting |
 | **Search** | Find a call by any text in its address, headers, or body, or filter by screen, errors, speed, and more |
-| **Find problems** | Get a list of failing, slow, large, duplicate, and N+1 calls, with advice for each |
+| **Find problems** | Get a list of failing, slow, large, duplicate, and N+1 calls, changed API responses, and login loops, with advice for each |
 | **Mock** | Replace a real response with your own, such as an empty list, a 401, or a failed connection |
 | **Simulate** | Switch to an offline, slow, or unstable network with one tap |
 | **Work offline** | Use a saved capture as a server, so the app runs without a backend |
 | **Pause and edit** | Stop a call, change its request or response, then continue |
 | **Diagnose** | See which screen made a call, read app logs beside it, decode a JWT, and compare two runs |
 | **Report a bug** | Share one file with your notes, a screenshot, the calls, logs, and device details |
-| **Share** | Send a readable report, cURL, HAR, JSON file, or a ready-made Flutter test, with sensitive fields masked |
+| **Pin** | Keep an important call when traffic is cleared, and add a note for your team |
+| **Share** | Send a readable report, cURL, HAR, Postman collection, JSON file, or a ready-made Flutter test, with sensitive fields masked |
+| **Guard** | Fail a test when a screen makes too many, slow, or broken calls, and report failed calls from a live app |
 | **View on desktop** | Open the same traffic in Flutter DevTools |
 
 ## Will it work in my app?
@@ -96,6 +98,9 @@ See the [full example app](https://pub.dev/packages/echo_network_inspector/examp
 | See every call behind one action, such as checkout | [Flows](#capture-and-share-a-flow) |
 | Learn why a screen got slower or started failing | [Compare two flows](#compare-two-flows) |
 | Find slow, failing, and repeated calls | [Problems](#find-problems) |
+| See why users get signed out | [Login flows](#follow-an-expired-login) |
+| Notice when the backend changes a response | [Problems](#find-problems) |
+| Keep one call and write a note on it | [Pins](#pin-a-call-and-add-a-note) |
 | Know which screen made a call | [Screen names](#see-which-screen-made-a-call) |
 | Check what is inside a token and when it expires | [Tokens](#read-a-token) |
 | See what the app was doing when a call failed | [App logs](#show-app-logs-beside-traffic) |
@@ -106,11 +111,14 @@ See the [full example app](https://pub.dev/packages/echo_network_inspector/examp
 | Change a request or response while it happens | [Breakpoints](#pause-and-edit-a-call) |
 | Keep mocks after a restart, or share them | [Saved mocks](#keep-and-share-mocks) |
 | Send the app a fake WebSocket message | [WebSocket messages](#send-a-fake-websocket-message) |
+| Fail a test when a screen makes too many or slow calls | [Network checks](#check-network-use-in-a-test) |
 | Turn a captured flow into a test | [Flutter test](#turn-a-capture-into-a-flutter-test) |
 | **Report** a bug with everything a developer needs | [Bug report](#report-a-bug) |
 | **Share** a bug with a teammate | [Share a capture](#share-or-reopen-a-capture) |
 | Keep traffic after the app restarts | [History](#persist-history-on-the-device) |
 | View traffic on my computer | [DevTools](#inspect-from-flutter-devtools) |
+| See calls made by background work | [Background isolates](#see-calls-from-background-isolates) |
+| Learn about failed calls in my released app | [Live apps](#report-failed-calls-from-a-live-app) |
 | Give testers ECHO, or protect private data | [Settings and privacy](#configure-capture-and-redaction) |
 | Fix a problem with ECHO | [Troubleshooting](#troubleshooting) |
 
@@ -143,9 +151,9 @@ final inspector = EchoInspector(captureAllHttp: true);
 This also records calls you did not connect, such as `Image.network`, `http.get`, and SDKs written in Dart. Calls from a connected Dio or `package:http` client still appear once.
 
 - Create the inspector **before** other HTTP clients. Clients that already exist are not seen.
-- It does not work in browser apps, for plugins that use the phone's own networking, or in other isolates.
+- It does not work in browser apps or for plugins that use the phone's own networking. For other isolates, see [background isolates](#see-calls-from-background-isolates).
 - If your app sets `HttpOverrides.global`, do that first. ECHO keeps your override working.
-- These calls are only recorded. Mocks, network presets, and breakpoints still need Dio or `package:http`.
+- Mocks, network presets, saved captures, and breakpoints work on these calls too. While one applies, ECHO holds the request body in memory until the app has finished writing it.
 
 ### Dio
 
@@ -236,7 +244,33 @@ For a stream, `recorder.observeIncoming(stream)` records each message and passes
 flutter pub add echo_inspector_native
 ```
 
-This optional package shows the method, address, status, timing, and sizes of calls made by your own OkHttp clients and URLSession data tasks. It does not capture headers or bodies, and it needs a few lines in the native project. [Native setup](https://pub.dev/packages/echo_inspector_native)
+This optional package shows the method, address, status, timing, and sizes of calls made by your own OkHttp clients and URLSession data tasks. Use `EchoNativeCapture(inspector, captureBodies: true)` to add headers and text bodies. It needs a few lines in the native project. [Native setup](https://pub.dev/packages/echo_inspector_native)
+
+### See calls from background isolates
+
+Code in another isolate, such as `Isolate.run`, a sync job, or a push message handler, cannot reach your inspector. Turn on sharing in the app:
+
+```dart
+final inspector = EchoInspector(captureIsolates: true);
+```
+
+Then create an inspector inside the isolate and connect clients to it as usual:
+
+```dart
+import 'package:echo_network_inspector/echo_network_inspector.dart';
+import 'package:echo_network_inspector/isolates.dart';
+import 'package:http/http.dart' as http;
+
+Future<void> syncOrders() async {
+  final inspector = echoForIsolate('Sync');
+  final client = InspectorHttpClient(inspector, http.Client());
+  await client.get(Uri.parse('https://example.com/orders'));
+  client.close();
+  inspector.dispose();
+}
+```
+
+Its calls appear in the same timeline, marked with the name you chose. Type `isolate:sync` to find them. They are dropped while the app itself is closed, and mocks and breakpoints do not reach other isolates. The web has no isolates.
 
 ### Use GoRouter or your own navigator key
 
@@ -271,6 +305,7 @@ Tap a chip such as **Errors**, **Slow**, or **Logs**, or type in the search box.
 | `event:order.updated phase:received` | Incoming socket messages with this name |
 | `source:webview phase:console` | JavaScript console messages |
 | `is:mocked` | Calls that ECHO faked or changed |
+| `is:pinned` | Calls you pinned |
 | `is:log level:error` | Errors from app logs |
 
 The **Waterfall** tab shows which calls overlap. **Statistics** summarizes success rate and speed. Open a call for **Copy cURL**, **Copy body**, **Mock this call**, and **Compare call**.
@@ -302,12 +337,26 @@ Open the **Problems** tab. Each finding comes with advice, and a tap opens the c
 | Finding | When it appears |
 | --- | --- |
 | **Keeps failing** | The same endpoint failed two or more times |
+| **Login refresh loop** | The token was refreshed three or more times within a minute |
+| **API response changed** | A field is missing, null, or has a new type compared with earlier responses |
 | **Slow** | A call took one second or longer |
 | **Large response** | A response was 1 MiB or larger |
 | **Duplicate** | The same GET or HEAD call was made again |
 | **Possible N+1** | One call per item, such as `/users/1`, `/users/2`, and `/users/3`, within two seconds |
 
-These are hints to check, not proof of a bug. Mocked calls are left out.
+These are hints to check, not proof of a bug. Mocked calls are left out, except in login loops.
+
+Response changes are found by comparing successful JSON responses from the same endpoint in the current capture. A missing or null field needs at least two earlier responses. To compare across app starts, [keep history](#persist-history-on-the-device).
+
+### Follow an expired login
+
+Open the **Login** tab. ECHO groups each 401 response with the token refresh that followed and the call your app sent again, and tells you how it ended: recovered, still rejected, or refresh failed.
+
+A refresh is a POST or PUT whose path mentions a token or refresh, such as `/auth/refresh` or `/oauth/token`. To test your own handling, [mock](#mock-an-http-response) a 401 and watch this tab.
+
+### Pin a call and add a note
+
+Open a call and tap **Pin**. It stays when older calls are dropped and when you tap **Clear traffic**. Your note appears in the list, in reports, and in files you share. It is shared exactly as you write it. In code, use `inspector.pin(event, note: 'Wrong total')`.
 
 ### See which screen made a call
 
@@ -361,7 +410,7 @@ Your client adds its current sign-in, since saved tokens are masked. Only GET, H
 
 ## Test without changing the server
 
-Open **Simulate** (the mask icon) in ECHO. Everything here resets when the app restarts, unless you [keep your mocks](#keep-and-share-mocks). Network tools work with Dio and `package:http`.
+Open **Simulate** (the mask icon) in ECHO. Everything here resets when the app restarts, unless you [keep your mocks](#keep-and-share-mocks). Network tools work with Dio, `package:http`, and every Dart call seen by [`captureAllHttp`](#capture-every-dart-http-call).
 
 ### Mock an HTTP response
 
@@ -449,6 +498,21 @@ inspector.sockets.connections.last.receive('{"event":"order.shipped"}');
 
 This works for sockets opened with `InspectorWebSocketChannel` while your app is listening.
 
+### Check network use in a test
+
+Fail a widget or integration test when a screen uses the network badly:
+
+```dart
+testWidgets('checkout stays light', (tester) async {
+  final check = inspector.startNetworkCheck();
+  await tester.tap(find.text('Checkout'));
+  await tester.pumpAndSettle();
+  check.verify(maxCalls: 5, maxDuration: const Duration(seconds: 1));
+});
+```
+
+The failure message lists the calls behind each broken limit. Failed and unfinished calls also fail the check, unless you pass `allowFailures: true` or `allowUnfinished: true`. Use `url`, `method`, or `screen` to check only some calls, and `minCalls` or `maxResponseBytes` for other limits. Create the inspector with `enabled: true` if the test runs in profile or release mode.
+
 ### Turn a capture into a Flutter test
 
 Choose **Share capture → Share Flutter test (.dart)**. The file serves the captured responses in order and checks that your app makes the same calls. Put it in your `test` folder and replace the `TODO` with your own code. To cover one flow, share from **Share this flow**. Masked values such as tokens appear as `[REDACTED]`, so edit them if your code needs them.
@@ -470,6 +534,7 @@ Tap **Share capture** for everything, or **Share session** inside one call.
 | Share report | Someone wants to read it in chat or email |
 | Share JSON file | Someone will open it in ECHO or use it as a server |
 | Share HTTP archive (.har) | Someone will open it in Charles, Proxyman, or browser tools |
+| Share Postman collection (.json) | Someone will send the calls again from Postman. Masked headers and query values become variables to fill in |
 | Report a bug (.html) | Someone needs the full story in one file |
 | Share Flutter test (.dart) | You want a test that repeats this flow |
 
@@ -488,7 +553,7 @@ Future<void> keepHistory(EchoInspector inspector, File privateFile) =>
     inspector.attachHistory(FileEchoHistoryStore(privateFile));
 ```
 
-Saved history is masked, and **Clear traffic** deletes it too. Saves run in the background, up to ten seconds apart for very large captures. Call `await inspector.flushHistory()` to save at once. On the web, provide your own `EchoHistoryStore`.
+Saved history is masked, and **Clear traffic** deletes everything except pinned calls. Saves run in the background, up to ten seconds apart for very large captures. Call `await inspector.flushHistory()` to save at once. On the web, provide your own `EchoHistoryStore`.
 
 ### Inspect from Flutter DevTools
 
@@ -517,7 +582,10 @@ final inspector = EchoInspector(
 | `capturePayloads` | `true` | Records bodies. Turn it off to keep only details such as status and timing |
 | `capturePlainText` | `false` | Records text that is not JSON, XML, or a form |
 | `captureAllHttp` | `false` | Records Dart HTTP calls from clients you did not connect |
+| `captureIsolates` | `false` | Shows calls that background isolates record with `echoForIsolate` |
 | `captureLogs` | `false` | Records `debugPrint` output and uncaught errors |
+| `onFailure` | None | Runs your code after each failed call |
+| `safeMode` | `false` | Keeps only failed calls, without private data. Made for live apps |
 | `maxEvents` | `500` | Limits how many calls are kept |
 | `maxRetainedBytes` | 64 MiB | Limits memory used by bodies and drops the oldest calls first. `0` removes the limit |
 | `maxPayloadBytes` | `0` (no limit) | Limits the size of each body |
@@ -543,6 +611,24 @@ flutter build apk --dart-define=ECHO=true
 
 Leave the flag out of store builds. Mocks and breakpoints also stop working when ECHO is off.
 
+### Report failed calls from a live app
+
+Learn which calls fail for real users without storing their data. ECHO keeps only failed calls and hands each one to your code:
+
+```dart
+final inspector = EchoInspector(
+  enabled: true,
+  safeMode: true,
+  onFailure: (call) => myCrashReporter.log(
+    '${call.label} ${call.url} ${call.statusCode ?? call.details}',
+  ),
+);
+```
+
+In safe mode, ECHO never stores headers, bodies, query values, or logs. Numbers, long codes, and email addresses in a path become `{id}`, for example `/users/{id}/orders`. The floating circle is hidden, and mocks and breakpoints do nothing.
+
+ECHO itself sends nothing. What leaves the device depends on your own `onFailure` code. Short names in a path, such as `/users/anna`, are kept, so check your addresses first. `onFailure` also works without safe mode, and then the event includes headers and bodies with known secrets masked.
+
 ### Clean up
 
 Most apps keep one inspector for their whole life. If a shorter-lived object owns it, close the client first, then call `inspector.dispose()`.
@@ -556,7 +642,7 @@ Most apps keep one inspector for their whole life. If a shorter-lived object own
 | A Dio error is missing | Add ECHO before the interceptor that rejects the call |
 | The body says `[Text payload omitted]` | Set `capturePlainText: true` |
 | Older calls disappeared | Raise `maxEvents` or `maxRetainedBytes` |
-| A mock does nothing | Check that the URL matches, the mock is switched on, and the call uses Dio or `package:http` |
+| A mock does nothing | Check that the URL matches, the mock is switched on, and the call uses Dio, `package:http`, or `captureAllHttp` |
 | Every call fails | Open **Simulate** and tap **Turn all off** |
 | DevTools has no ECHO tab | Use a debug build that does not run in a browser, then enable the extension in DevTools |
 | An older Android project does not build | Match the Gradle and Java versions of the sharing plugin, or add `share_plus: 10.0.0` and `package_info_plus: 8.0.2` to your app. [Requirements](https://pub.dev/packages/share_plus/versions/10.0.0#requirements) |

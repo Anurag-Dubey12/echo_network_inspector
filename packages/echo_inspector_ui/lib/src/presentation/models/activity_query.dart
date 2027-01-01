@@ -68,6 +68,7 @@ bool _matchesTerm(InspectionEntry entry, _QueryTerm term) {
     'is' => switch (value) {
         'mocked' => entry.mocked,
         'log' => entry.isLog,
+        'pinned' => entry.pinned,
         _ => false,
       },
     'level' => entry.isLog && event.label.toLowerCase().startsWith(value),
@@ -82,6 +83,8 @@ bool _matchesTerm(InspectionEntry entry, _QueryTerm term) {
     'source' => value == 'native'
         ? event.isNative
         : event.source.name.toLowerCase() == value,
+    'note' => entry.note?.toLowerCase().contains(value) ?? false,
+    'isolate' => entry.isolate?.toLowerCase().contains(value) ?? false,
     'screen' => _matchesScreen(entry.screen, value),
     'client' => (entry.sent?.client ?? event.client)?.toLowerCase() == value,
     'platform' => entry.platform?.name == value,
@@ -96,6 +99,8 @@ bool _matchesTerm(InspectionEntry entry, _QueryTerm term) {
           event.protocol.displayName,
           entry.trace?.label,
           entry.screen,
+          entry.note,
+          entry.isolate,
           event.details,
           event.source.name,
           entry.request?.url,

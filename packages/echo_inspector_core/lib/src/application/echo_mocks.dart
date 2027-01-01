@@ -145,6 +145,13 @@ class EchoMocks extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Whether [resolve] could change a call, without using a saved response.
+  bool mayApply(String method, Uri uri) =>
+      _server != null ||
+      _network != EchoNetworkPreset.normal ||
+      _rules
+          .any((rule) => rule.matches(method, uri, operation: rule.operation));
+
   /// Resolves one call. Call once per request, since saved responses advance.
   EchoMock? resolve(String method, Uri uri, {String? operation}) {
     for (final rule in _rules) {

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:echo_inspector_core/diagnostics.dart';
 import 'package:echo_inspector_core/echo_inspector_core.dart';
 import '../../infrastructure/capture_report.dart';
+import '../dialogs/pin_note_dialog.dart';
 import '../dialogs/socket_message_dialog.dart';
 import '../enums/timeline_selection.dart';
 import '../models/activity_query.dart';
@@ -146,6 +147,19 @@ class EntryDetailsPage extends StatelessWidget {
               label: const Text('Pause next time'),
             ),
           ],
+          if (liveInspector != null && liveInspector.isCapturing) ...[
+            TextButton.icon(
+              onPressed: () => _pin(context, liveInspector),
+              icon: const Icon(Icons.push_pin_outlined, size: 18),
+              label: Text(entry.pinned ? 'Edit note' : 'Pin'),
+            ),
+            if (entry.pinned)
+              TextButton.icon(
+                onPressed: () => liveInspector.unpin(entry.sent ?? event),
+                icon: const Icon(Icons.close, size: 18),
+                label: const Text('Unpin'),
+              ),
+          ],
           if (liveInspector != null) ..._liveActions(context, liveInspector),
           if (entry.trace != null)
             TextButton.icon(
@@ -158,6 +172,7 @@ class EntryDetailsPage extends StatelessWidget {
       EntryDetailsFields(
         statusColor: entryAccent(context, entry),
         values: {
+          if (entry.note case final note? when note.isNotEmpty) 'Note': note,
           if (entry.isHttp) ...{
             'Method': event.label,
             if (entry.origin.isNotEmpty) 'Host': entry.origin,
@@ -182,6 +197,7 @@ class EntryDetailsPage extends StatelessWidget {
           if ((entry.sent?.client ?? event.client) case final value?)
             'Client': value,
           if (entry.screen case final screen?) 'Screen': screen,
+          if (entry.isolate case final isolate?) 'Isolate': isolate,
           if (entry.platform case final platform?)
             'Platform': platform.displayName,
           if (entry.mocked) 'Mocked by ECHO': 'Yes',
@@ -284,6 +300,14 @@ class EntryDetailsPage extends StatelessWidget {
     if (saved && context.mounted) {
       _notify(context, 'Mock active for matching calls');
     }
+  }
+
+  Future<void> _pin(
+    BuildContext context,
+    EchoNetworkInspector inspector,
+  ) async {
+    final note = await showPinNoteDialog(context, note: entry.note ?? '');
+    if (note != null) inspector.pin(entry.sent ?? entry.event, note: note);
   }
 
   Future<void> _addBreakpoint(

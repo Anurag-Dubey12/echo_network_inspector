@@ -20,6 +20,7 @@ void main() {
     int bytes = 10,
     bool mocked = false,
     Object? body,
+    String method = 'GET',
   }) {
     final session = inspector.beginCaptureSession().id;
     for (final phase in [NetworkPhase.request, NetworkPhase.response]) {
@@ -28,7 +29,7 @@ void main() {
         session: session,
         source: NetworkSource.http,
         phase: phase,
-        label: 'GET',
+        label: method,
         uri: Uri.parse('https://api.test$path'),
         statusCode: response ? status : null,
         elapsed: response ? Duration(milliseconds: ms) : null,
@@ -55,6 +56,12 @@ void main() {
     }
     record('/config');
     record('/config');
+    for (final total in [1, '1']) {
+      record('/price', body: {'total': total}, method: 'PUT');
+    }
+    for (var i = 0; i < 3; i++) {
+      record('/auth/refresh', method: 'POST');
+    }
     expect(problems(), ProblemKind.values);
   });
 

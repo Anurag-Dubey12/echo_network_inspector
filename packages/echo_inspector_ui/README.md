@@ -36,7 +36,7 @@ Open a flow and choose **Compare flows**. Pick another live run or open a saved 
 
 ## Test and simulate
 
-Open **Simulate** to mock responses, choose an offline, slow, or unstable network, use a saved capture as a server, and pause calls for editing. These tools work with the Dio and `package:http` adapters. [Testing guide](https://pub.dev/packages/echo_network_inspector#test-without-changing-the-server)
+Open **Simulate** to mock responses, choose an offline, slow, or unstable network, use a saved capture as a server, and pause calls for editing. These tools work with the Dio and `package:http` adapters, and with every Dart call seen by `captureAllHttp`. [Testing guide](https://pub.dev/packages/echo_network_inspector#test-without-changing-the-server)
 
 ## Choose a theme
 
@@ -63,6 +63,6 @@ Pass `navigatorKey: existingKey` to `EchoInspector` if your app already owns a k
 
 The counter shows unfiltered retained traffic. Press and hold it to reveal circular shortcuts for **Statistics**, **Report a bug**, and **Clear traffic**. Tap **×** to collapse them. Use `showWhenEmpty: false` to display it after the first capture. Use **Share capture** for a text report, ECHO JSON, or sanitized HTTP HAR. Choose **Open capture** from the share menu to review saved ECHO JSON. For macOS file access, see the [file selector setup](https://pub.dev/packages/file_selector#setup).
 
-Open **Problems** to review failing, slow, large, duplicate, and possible N+1 calls. **Send again** appears on eligible live calls when the app supplies a replay handler. [Replay setup](https://pub.dev/packages/echo_network_inspector#replay-an-http-request)
+Open **Problems** to review failing, slow, large, duplicate, and possible N+1 calls, changed API responses, and login loops. Open **Login** to follow each expired token from the 401 to the next try. Tap **Pin** in a call to keep it after **Clear traffic** and add a note. **Send again** appears on eligible live calls when the app supplies a replay handler. [Replay setup](https://pub.dev/packages/echo_network_inspector#replay-an-http-request)
 
 See the [ECHO Inspector guide](https://pub.dev/packages/echo_network_inspector) for more integrations and the sample app.

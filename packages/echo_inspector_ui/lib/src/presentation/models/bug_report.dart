@@ -76,6 +76,13 @@ img{max-width:320px;border:1px solid #8884;border-radius:12px}
     }
     html.writeln('</ul>');
   }
+  final pinned = entries.where((entry) => entry.pinned).toList();
+  if (pinned.isNotEmpty) {
+    html.writeln('<h2>Pinned</h2>');
+    for (final entry in pinned) {
+      _writeEntry(html, entry);
+    }
+  }
   html.writeln('<h2>Calls and logs, newest first</h2>');
   for (final entry in entries.reversed) {
     _writeEntry(html, entry);
@@ -97,6 +104,9 @@ void _writeEntry(StringBuffer html, InspectionEntry entry) {
   ].join(' · ');
   html.writeln('<details><summary${entry.failed ? ' class="failed"' : ''}>'
       '${_escape(title)}</summary>');
+  if (entry.note case final note? when note.isNotEmpty) {
+    html.writeln('<p style="white-space:pre-wrap"><b>${_escape(note)}</b></p>');
+  }
   if (event.url ?? entry.sent?.url case final url?) {
     html.writeln('<p><code>${_escape(url)}</code></p>');
   }

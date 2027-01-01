@@ -6,6 +6,7 @@ enum CaptureShareAction {
   jsonFile,
   harFile,
   testFile,
+  postmanFile,
   bugReport,
   openCapture,
 }

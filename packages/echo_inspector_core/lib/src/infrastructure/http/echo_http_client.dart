@@ -5,6 +5,7 @@ import '../../application/http_call_claims.dart';
 import '../../application/inspector.dart';
 import 'dart_io_call.dart';
 import 'echo_http_client_request.dart';
+import 'simulated_http_request.dart';
 
 /// Delegates to a dart:io client and observes calls no adapter has claimed.
 final class EchoHttpClient implements HttpClient {
@@ -20,6 +21,9 @@ final class EchoHttpClient implements HttpClient {
         !_inspector.isCapturing ||
         httpCallClaims(_inspector).take(method, url)) {
       return _inner.openUrl(method, url);
+    }
+    if (_inspector.canSimulate(method, url)) {
+      return SimulatedHttpRequest(_inspector, _inner, method, url);
     }
     final call = DartIoCall(_inspector, method, url);
     final HttpClientRequest request;

@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:typed_data' show Uint8List;
 
-import 'package:flutter/foundation.dart' show ChangeNotifier, kDebugMode;
+import 'package:flutter/foundation.dart'
+    show ChangeNotifier, kDebugMode, protected;
 
 import '../domain/echo_history_store.dart';
 import '../domain/echo_mock.dart';
@@ -12,6 +13,7 @@ import '../domain/enums/network_phase.dart';
 import '../domain/enums/network_protocol.dart';
 import '../domain/enums/network_source.dart';
 import '../domain/network_event.dart';
+import '../domain/network_failure_handler.dart';
 import '../domain/network_trace.dart';
 import '../infrastructure/trace_import.dart';
 import 'app_log_capture.dart';
@@ -34,17 +36,21 @@ part 'network_recorder.dart';
 class EchoNetworkInspector extends ChangeNotifier {
   EchoNetworkInspector({
     this.enabled = kDebugMode,
-    this.showOverlayBubble = true,
-    this.showSensitiveValues = true,
+    bool showOverlayBubble = true,
+    bool showSensitiveValues = true,
     this.maxEvents = 500,
     this.maxPayloadBytes = 0,
     this.maxRetainedBytes = 64 * 1024 * 1024,
-    this.capturePayloads = true,
+    bool capturePayloads = true,
+    this.safeMode = false,
+    this.onFailure,
     this.capturePlainText = false,
     this.replayHandler,
     this.allowReplayMutations = false,
     Set<String> sensitiveKeys = const {},
-  }) {
+  })  : showOverlayBubble = showOverlayBubble && !safeMode,
+        showSensitiveValues = showSensitiveValues && !safeMode,
+        capturePayloads = capturePayloads && !safeMode {
     if (maxEvents < 1) throw ArgumentError.value(maxEvents, 'maxEvents');
     if (maxPayloadBytes < 0) {
       throw ArgumentError.value(maxPayloadBytes, 'maxPayloadBytes');
@@ -55,10 +61,11 @@ class EchoNetworkInspector extends ChangeNotifier {
     _timeline = CaptureTimeline(maxEvents, maxRetainedBytes);
     _captures = CaptureEventFactory(
       maxPayloadBytes: maxPayloadBytes,
-      capturePayloads: capturePayloads,
+      capturePayloads: this.capturePayloads,
       capturePlainText: capturePlainText,
       sensitiveKeys: sensitiveKeys,
-      keepRealValues: showSensitiveValues && enabled,
+      keepRealValues: this.showSensitiveValues && enabled,
+      metadataOnly: safeMode,
     );
   }
 
@@ -90,6 +97,20 @@ class EchoNetworkInspector extends ChangeNotifier {
   final bool capturePayloads;
   final bool capturePlainText;
 
+  /// Keeps only failed calls, without anything that can identify a person.
+  ///
+  /// Meant for a released app together with `enabled: true` and [onFailure].
+  /// Headers, bodies, queries, logs, and record IDs in paths are never stored,
+  /// the floating counter is hidden, and mocks and breakpoints do nothing. A
+  /// stream that breaks after it started is not reported.
+  final bool safeMode;
+
+  /// Runs after each failed call, for example to add it to a crash report.
+  ///
+  /// The event is redacted in the same way as [events]. ECHO itself sends
+  /// nothing anywhere.
+  final NetworkFailureHandler? onFailure;
+
   /// Optional app transport. Replay uses the redacted capture.
   final EchoReplayHandler? replayHandler;
   final bool allowReplayMutations;
@@ -113,13 +134,23 @@ class EchoNetworkInspector extends ChangeNotifier {
   ///
   /// Call once per request, because a capture server advances on each call.
   EchoMock? mockFor(String method, Uri uri, {String? operation}) =>
-      isCapturing ? mocks.resolve(method, uri, operation: operation) : null;
+      isCapturing && !safeMode
+          ? mocks.resolve(method, uri, operation: operation)
+          : null;
+
+  /// Whether a mock or breakpoint could change this call.
+  bool canSimulate(String method, Uri uri) =>
+      isCapturing &&
+      !safeMode &&
+      (mocks.mayApply(method, uri) ||
+          EchoPauseStage.values
+              .any((stage) => breakpoints.matches(stage, method, uri)));
 
   /// Breakpoints that hold calls for editing.
   final EchoBreakpoints breakpoints = EchoBreakpoints();
 
   bool shouldPause(EchoPauseStage stage, String method, Uri uri) =>
-      isCapturing && breakpoints.matches(stage, method, uri);
+      isCapturing && !safeMode && breakpoints.matches(stage, method, uri);
 
   /// Holds a call for an HTTP adapter and returns the user's decision.
   ///
@@ -182,7 +213,7 @@ class EchoNetworkInspector extends ChangeNotifier {
     Object? error,
     StackTrace? stackTrace,
   }) {
-    if (!isCapturing) return;
+    if (!isCapturing || safeMode) return;
     final session = beginCaptureSession();
     final (event, size) = _captures.log(
       id: ++_sequence,
@@ -221,7 +252,65 @@ class EchoNetworkInspector extends ChangeNotifier {
   }
 
   void _append(NetworkEvent event, int size) {
+    if (event.isFailure && !event.isAppLog) {
+      if (onFailure case final handler?) {
+        // An error in the handler must not reach the app's own call.
+        scheduleMicrotask(() => handler(event));
+      }
+    } else if (safeMode && event.phase != NetworkPhase.request) {
+      if (event.isHttpExchange) _timeline.discard(event.session);
+      return;
+    }
     _timeline.add(event, size: size);
+    onRecorded(event);
+    _history?.schedule(() => events);
+    _scheduleNotification();
+  }
+
+  /// Runs for each stored event. Subclasses can forward it elsewhere.
+  @protected
+  void onRecorded(NetworkEvent event) {}
+
+  /// Adds an event that an inspector in another isolate already redacted.
+  void recordFromIsolate(
+    NetworkEvent event, {
+    required String name,
+    required int session,
+    NetworkTrace? trace,
+  }) {
+    if (!isCapturing ||
+        event.isHttpExchange &&
+            event.phase != NetworkPhase.request &&
+            !_timeline.hasRequest(session)) {
+      return;
+    }
+    final safe = restoreCaptureEvent(
+      event,
+      _sanitizer,
+      capturePayloads: capturePayloads,
+      id: ++_sequence,
+      session: session,
+      trace: trace,
+      isolate: _sanitizer.label(name),
+    );
+    _append(safe, safe.payload?.length ?? 0);
+  }
+
+  /// Keeps an entry when older ones are dropped and when traffic is cleared.
+  ///
+  /// The [note] is saved and shared with the capture as written. Pin the entry
+  /// again to change it.
+  void pin(NetworkEvent event, {String note = ''}) =>
+      _setNote(event, note.trim());
+
+  void unpin(NetworkEvent event) => _setNote(event, null);
+
+  void _setNote(NetworkEvent event, String? note) {
+    final start = _timeline.rowStart(event);
+    if (!isCapturing || start == null || start.note == note) return;
+    final copy = start.withNote(note);
+    _captures.movePreviews(start, copy);
+    _timeline.replace(start, copy);
     _history?.schedule(() => events);
     _scheduleNotification();
   }
@@ -418,13 +507,15 @@ class EchoNetworkInspector extends ChangeNotifier {
     _append(event, size);
   }
 
-  /// Removes all captured entries and their stored session associations.
+  /// Removes captured entries and their stored session associations.
+  ///
+  /// Pinned entries stay. Call [unpin] to let one go.
   void clear() {
     if (_disposed) return;
     _sequence++; // Invalidate a history read that started before this clear.
-    _captures.clearPreviews();
-    if (_timeline.clear()) _scheduleNotification();
-    _history?.saveLater(const []);
+    if (!_timeline.hasPins) _captures.clearPreviews();
+    if (_timeline.clear(keepPinned: true)) _scheduleNotification();
+    _history?.saveLater(events);
   }
 
   void _scheduleNotification() {

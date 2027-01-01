@@ -1,6 +1,7 @@
 import 'package:echo_inspector_core/auto_capture.dart';
 import 'package:echo_inspector_core/diagnostics.dart';
 import 'package:echo_inspector_core/echo_inspector_core.dart';
+import 'package:echo_inspector_core/isolates.dart';
 import 'package:flutter/material.dart';
 
 import 'inspector_navigation.dart';
@@ -14,7 +15,8 @@ class EchoInspector extends EchoNetworkInspector {
   /// Set [captureLogs] to show debugPrint output and uncaught errors beside
   /// traffic. See [captureAppLogs]. Set [captureAllHttp] to record dart:io HTTP
   /// calls that no adapter records, including `Image.network`. See
-  /// [attachEchoAutoCapture].
+  /// [attachEchoAutoCapture]. Set [captureIsolates] to show calls that
+  /// background isolates record with [echoForIsolate].
   EchoInspector({
     super.enabled,
     super.showOverlayBubble,
@@ -23,6 +25,8 @@ class EchoInspector extends EchoNetworkInspector {
     super.maxPayloadBytes,
     super.maxRetainedBytes,
     super.capturePayloads,
+    super.safeMode,
+    super.onFailure,
     super.capturePlainText,
     super.replayHandler,
     super.allowReplayMutations,
@@ -31,12 +35,14 @@ class EchoInspector extends EchoNetworkInspector {
     bool showWhenEmpty = true,
     bool captureLogs = false,
     bool captureAllHttp = false,
+    bool captureIsolates = false,
     ThemeMode themeMode = ThemeMode.dark,
   }) {
     echoInspectorThemeMode.value = themeMode;
     if (isCapturing) attachEchoInspectorVmService(this);
     if (captureLogs) captureAppLogs();
     if (captureAllHttp) _stopAutoCapture = attachEchoAutoCapture(this);
+    if (captureIsolates) _stopIsolates = shareEchoWithIsolates(this);
     _navigation = InspectorNavigation(
       inspector: this,
       navigatorKey: navigatorKey,
@@ -46,6 +52,7 @@ class EchoInspector extends EchoNetworkInspector {
 
   late final InspectorNavigation _navigation;
   void Function()? _stopAutoCapture;
+  void Function()? _stopIsolates;
 
   /// Names the current screen when its route has no useful name.
   ///
@@ -61,6 +68,7 @@ class EchoInspector extends EchoNetworkInspector {
   @override
   void dispose() {
     _stopAutoCapture?.call();
+    _stopIsolates?.call();
     detachEchoInspectorVmService(this);
     _navigation.dispose();
     super.dispose();

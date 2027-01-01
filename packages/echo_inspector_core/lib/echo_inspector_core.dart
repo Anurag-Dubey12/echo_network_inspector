@@ -9,6 +9,8 @@ export 'src/application/echo_breakpoints.dart'
         EchoPausedCall;
 export 'src/application/echo_capture_server.dart' show EchoCaptureServer;
 export 'src/application/echo_mocks.dart' show EchoMocks;
+export 'src/application/echo_network_check.dart'
+    show EchoNetworkCheck, EchoNetworkCheckError, EchoNetworkChecks;
 export 'src/application/echo_sockets.dart'
     show EchoSocketConnection, EchoSockets;
 export 'src/application/inspector.dart'
@@ -30,4 +32,5 @@ export 'src/domain/enums/graphql_outcome.dart' show GraphQlOutcome;
 export 'src/domain/enums/network_protocol.dart' show NetworkProtocol;
 export 'src/domain/enums/network_source.dart' show NetworkSource;
 export 'src/domain/network_event.dart' show NetworkEvent;
+export 'src/domain/network_failure_handler.dart' show NetworkFailureHandler;
 export 'src/domain/network_trace.dart' show NetworkTrace;

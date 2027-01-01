@@ -7,9 +7,13 @@ NetworkEvent restoreCaptureEvent(
   NetworkEvent event,
   CaptureSanitizer sanitizer, {
   required bool capturePayloads,
+  int? id,
+  int? session,
+  NetworkTrace? trace,
+  String? isolate,
 }) {
   final url = Uri.tryParse(event.url ?? '');
-  final trace = event.trace;
+  trace ??= event.trace;
   var incomplete = event.payloadIncomplete == true ||
       !capturePayloads && event.payload != null;
   String? mediaType;
@@ -32,8 +36,8 @@ NetworkEvent restoreCaptureEvent(
             )
       : null;
   return NetworkEvent(
-    id: event.id,
-    session: event.session,
+    id: id ?? event.id,
+    session: session ?? event.session,
     time: event.time,
     source: event.source,
     platform: event.platform,
@@ -61,6 +65,8 @@ NetworkEvent restoreCaptureEvent(
     details: event.details == null ? null : sanitizer.details(event.details!),
     payload: preview,
     payloadIncomplete: incomplete,
+    isolate: isolate ?? event.isolate,
     mocked: event.mocked,
+    note: event.note,
   );
 }

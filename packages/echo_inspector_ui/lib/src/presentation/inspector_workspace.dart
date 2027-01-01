@@ -23,6 +23,7 @@ import 'widgets/capture_problems.dart';
 import 'widgets/capture_statistics.dart';
 import 'widgets/capture_summary.dart';
 import 'widgets/capture_waterfall.dart';
+import 'widgets/login_flows.dart';
 import 'widgets/quick_filters.dart';
 import 'widgets/share_capture_button.dart';
 import 'widgets/simulate_button.dart';
@@ -320,6 +321,7 @@ class _InspectorWorkspaceState extends State<InspectorWorkspace>
                       tabs: const [
                         Tab(text: 'Traffic'),
                         Tab(text: 'Problems'),
+                        Tab(text: 'Login'),
                         Tab(text: 'Waterfall'),
                         Tab(text: 'Statistics'),
                       ],
@@ -484,6 +486,10 @@ class _InspectorWorkspaceState extends State<InspectorWorkspace>
           entries: entries,
           onOpen: (entry) => _open(entry, comparison),
         ),
+      InspectorPanel.login => LoginFlows(
+          entries: entries,
+          onOpen: (entry) => _open(entry, comparison),
+        ),
       InspectorPanel.waterfall => CaptureWaterfall(
           entries: entries,
           onTap: (entry) => _open(entry, comparison),
@@ -514,8 +520,8 @@ class _InspectorWorkspaceState extends State<InspectorWorkspace>
           child: ListenableBuilder(
             listenable: Listenable.merge([widget.inspector, widget.remote]),
             builder: (context, _) {
-              if (current.isHttp && widget.snapshot == null) {
-                current = refreshHttpDetails(current, sessionEvents());
+              if (widget.snapshot == null) {
+                current = refreshDetails(current, sessionEvents());
               }
               return EntryDetailsPage(
                 entry: current,

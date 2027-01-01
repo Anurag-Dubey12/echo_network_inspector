@@ -15,7 +15,7 @@ Future<bool> showClearTrafficDialog(BuildContext context) async {
               icon: Icons.delete_outline_rounded,
               destructive: true,
               content: const Text(
-                'This removes all retained HTTP calls, socket messages, WebView events, and logs.',
+                'This removes all retained HTTP calls, socket messages, WebView events, and logs. Pinned entries stay.',
               ),
               actions: [
                 TextButton(

@@ -1,6 +1,6 @@
 # ECHO Inspector Native
 
-Capture HTTP metadata from Android OkHttp clients and iOS URLSession data tasks your app configures. Install this optional adapter alongside your inspector. It is a separate Flutter plugin for Dart 3.3 and Flutter 3.19 or newer. Android builds use Java 17 and compile against Android API 34 or newer.
+Capture HTTP calls from Android OkHttp clients and iOS URLSession data tasks your app configures. Install this optional adapter alongside your inspector. It is a separate Flutter plugin for Dart 3.3 and Flutter 3.19 or newer. Android builds use Java 17 and compile against Android API 34 or newer.
 
 ```sh
 flutter pub add echo_inspector_core echo_inspector_native
@@ -17,6 +17,16 @@ final nativeCapture = EchoNativeCapture(inspector)..start();
 ```
 
 Attach a viewer to the same inspector and search `source:native`. Use one active native bridge per app, start it before running instrumented native calls, and await `nativeCapture.stop()` before disposing the inspector. When ECHO capture is disabled, the bridge does not subscribe.
+
+## Headers and bodies
+
+Only metadata is captured by default. To see headers and text bodies as well:
+
+```dart
+final nativeCapture = EchoNativeCapture(inspector, captureBodies: true)..start();
+```
+
+ECHO masks sensitive fields before it stores them. JSON, XML, form, and text bodies up to 1 MiB are copied, or up to `maxPayloadBytes` if you set a lower limit. Binary, larger, and one-time bodies and event streams are left out. Plain text also needs `capturePlainText: true`. On Android, OkHttp then returns a text response only after its first 1 MiB or its end has arrived, so leave this off for responses that stay open.
 
 ## Android
 
@@ -47,4 +57,4 @@ let task = EchoURLSession.startDataTask(in: session, with: request) { data, resp
 
 The recorded duration runs until the task completes. Client configuration, authentication, and completion behavior stay with your session.
 
-The bridge sends method, endpoint, status, timing, and available byte counts. Query strings, URL credentials, fragments, headers, and bodies stay off the channel. Keep secrets out of URL paths. Capture applies to clients you wire up, including SDKs that accept one of those clients. SDKs with their own inaccessible networking stack and Apple background sessions are outside the adapter's coverage.
+The bridge sends method, endpoint, status, timing, and available byte counts. Query strings, URL credentials, and fragments always stay off the channel. Headers and bodies do too, unless you turn on `captureBodies`. Keep secrets out of URL paths. Capture applies to clients you wire up, including SDKs that accept one of those clients. SDKs with their own inaccessible networking stack and Apple background sessions are outside the adapter's coverage.

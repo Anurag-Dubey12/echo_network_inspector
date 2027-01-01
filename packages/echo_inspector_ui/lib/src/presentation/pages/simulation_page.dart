@@ -94,7 +94,7 @@ class _SimulationPageState extends State<SimulationPage> {
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
                   children: [
                     const Text(
-                      'Applies to this app’s Dio and package:http calls.',
+                      'Applies to Dio and package:http calls, and to every Dart call with automatic capture.',
                     ),
                     ..._network(),
                     ..._server(context),
