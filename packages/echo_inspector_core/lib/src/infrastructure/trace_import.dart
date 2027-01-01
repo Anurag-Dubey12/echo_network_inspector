@@ -118,6 +118,7 @@ NetworkEvent _decodeEvent(Object? value) {
     details: _optional<String>(value, 'details'),
     payload: payload,
     payloadIncomplete: _optional<bool>(value, 'payloadIncomplete'),
+    mocked: _optional<bool>(value, 'mocked') ?? false,
   );
 }
 

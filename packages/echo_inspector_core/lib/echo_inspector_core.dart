@@ -1,10 +1,13 @@
 /// Capture API shared by all inspector adapters.
 library;
 
+export 'src/application/echo_mocks.dart' show EchoMocks;
 export 'src/application/inspector.dart'
     show EchoNetworkInspector, NetworkRecorder;
 export 'src/domain/echo_history_store.dart';
+export 'src/domain/echo_mock.dart' show EchoMock;
 export 'src/domain/echo_replay_request.dart';
+export 'src/domain/enums/echo_mock_outcome.dart' show EchoMockOutcome;
 export 'src/domain/enums/network_phase.dart' show NetworkPhase;
 export 'src/domain/enums/network_platform.dart' show NetworkPlatform;
 export 'src/domain/enums/graphql_outcome.dart' show GraphQlOutcome;

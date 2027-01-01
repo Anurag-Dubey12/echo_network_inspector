@@ -104,4 +104,64 @@ void main() {
     result(second);
     expect(inspector.events, isEmpty);
   });
+
+  test('body memory stays in budget and keeps pending and newest rows', () {
+    final inspector = EchoNetworkInspector(maxRetainedBytes: 1000);
+    addTearDown(inspector.dispose);
+    int call(String text, {bool finish = true}) {
+      final session = inspector.newSession();
+      inspector.record(
+        session: session,
+        source: NetworkSource.http,
+        phase: NetworkPhase.request,
+        label: 'GET',
+      );
+      if (finish) {
+        inspector.record(
+          session: session,
+          source: NetworkSource.http,
+          phase: NetworkPhase.response,
+          label: 'GET',
+          payload: {'text': text},
+          requiresRetainedRequest: true,
+        );
+      }
+      return session;
+    }
+
+    final pending = call('', finish: false);
+    final first = call('a' * 400);
+    final second = call('b' * 400);
+    expect(inspector.droppedEntries, 0);
+    final third = call('c' * 400);
+    Set<int> sessions() =>
+        {for (final event in inspector.events) event.session};
+    expect(sessions(), {pending, second, third});
+    expect(sessions(), isNot(contains(first)));
+    expect(inspector.entryCount, 3);
+    expect(inspector.droppedEntries, 1);
+
+    final huge = call('d' * 5000);
+    expect(sessions(), {pending, huge});
+    inspector.clear();
+    final fresh = [call('e' * 400), call('f' * 400)];
+    expect(sessions(), fresh.toSet());
+  });
+
+  test('a snapshot is shared until traffic changes', () {
+    final inspector = EchoNetworkInspector();
+    addTearDown(inspector.dispose);
+    void record() => inspector.record(
+          session: 1,
+          source: NetworkSource.webSocket,
+          phase: NetworkPhase.sent,
+          label: 'WebSocket',
+        );
+    record();
+    final before = inspector.events;
+    expect(inspector.events, same(before));
+    record();
+    expect(before, hasLength(1));
+    expect(inspector.events, hasLength(2));
+  });
 }

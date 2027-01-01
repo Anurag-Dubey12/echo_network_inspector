@@ -66,6 +66,9 @@ String formatEchoCaptureReport(
     }
     if (main.url case final url?) report.writeln('URL: $url');
     if (main.client case final client?) report.writeln('Client: $client');
+    if (main.mocked || response?.mocked == true) {
+      report.writeln('Mocked by ECHO: true');
+    }
     report.writeln('Protocol: ${main.protocol.displayName}');
     if (response?.elapsed case final elapsed?) {
       report.writeln('Duration: ${elapsed.inMilliseconds} ms');
@@ -78,11 +81,14 @@ String formatEchoCaptureReport(
     }
     if (request != null) _writeEvent(report, 'Request', request);
     if (response != null) {
-      _writeEvent(report, switch (response.phase) {
-        NetworkPhase.cancelled => 'Cancelled',
-        NetworkPhase.error when (response.statusCode ?? 0) < 400 => 'Error',
-        _ => 'Response',
-      }, response);
+      _writeEvent(
+          report,
+          switch (response.phase) {
+            NetworkPhase.cancelled => 'Cancelled',
+            NetworkPhase.error when (response.statusCode ?? 0) < 400 => 'Error',
+            _ => 'Response',
+          },
+          response);
     }
     for (final event in entries) {
       if (identical(event, request) || identical(event, response)) continue;
@@ -90,7 +96,13 @@ String formatEchoCaptureReport(
     }
     if (request != null) {
       _section(report, 'cURL (sanitized capture)');
-      report.writeln(_curl(request));
+      final curl = buildEchoCurl(request);
+      report.writeln(curl?.command ?? 'Unavailable for this capture.');
+      if (curl?.bodyOmitted == true) {
+        report.writeln(
+          'Body omitted from cURL because a complete JSON preview was unavailable.',
+        );
+      }
     }
   }
   return report.toString();
@@ -145,7 +157,11 @@ String? _header(NetworkEvent event, String name) => event.headers.entries
     .firstOrNull
     ?.value;
 
-String _curl(NetworkEvent request) {
+/// Builds a shell-ready command from a captured HTTP request.
+///
+/// Sensitive values stay redacted. Returns null when the URL is unavailable.
+/// The command leaves out a body that was not fully captured as JSON.
+({String command, bool bodyOmitted})? buildEchoCurl(NetworkEvent request) {
   final url = request.url;
   final uri = Uri.tryParse(url ?? '');
   if (url == null ||
@@ -153,7 +169,7 @@ String _curl(NetworkEvent request) {
       uri == null ||
       (uri.scheme != 'http' && uri.scheme != 'https') ||
       uri.host.isEmpty) {
-    return 'Unavailable for this capture.';
+    return null;
   }
   final args = ['curl', '-X', _shellQuote(request.label)];
   for (final header in request.headers.entries) {
@@ -168,8 +184,7 @@ String _curl(NetworkEvent request) {
     }
     args.addAll(['-H', _shellQuote('${header.key}: ${header.value}')]);
   }
-  var omittedBody =
-      request.payloadIncomplete == true ||
+  var omittedBody = request.payloadIncomplete == true ||
       (request.bodyBytes ??
               int.tryParse(_header(request, 'content-length') ?? '') ??
               0) >
@@ -197,9 +212,7 @@ String _curl(NetworkEvent request) {
     }
   }
   args.add(_shellQuote(url));
-  return omittedBody
-      ? '${args.join(' ')}\nBody omitted from cURL because a complete JSON preview was unavailable.'
-      : args.join(' ');
+  return (command: args.join(' '), bodyOmitted: omittedBody);
 }
 
 // Older exports predate the completeness flag. Treat legacy placeholders
@@ -209,8 +222,8 @@ bool _legacyPreviewIncomplete(Object? value, [int depth = 0]) {
   return switch (value) {
     '[Truncated]' || '[Value omitted]' => true,
     Map() => value.values.any(
-      (item) => _legacyPreviewIncomplete(item, depth + 1),
-    ),
+        (item) => _legacyPreviewIncomplete(item, depth + 1),
+      ),
     List() => value.any((item) => _legacyPreviewIncomplete(item, depth + 1)),
     _ => false,
   };

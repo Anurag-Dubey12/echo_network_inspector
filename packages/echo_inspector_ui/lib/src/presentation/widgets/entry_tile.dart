@@ -39,7 +39,7 @@ class EntryTile extends StatelessWidget {
     final accent = entryAccent(context, entry);
     final event = entry.event;
     final eventName = entry.socketEventName;
-    final tag = switch (event.protocol) {
+    final origin = switch (event.protocol) {
       NetworkProtocol.webSocket => '[SOCKET]',
       _
           when entry.isHttp &&
@@ -48,6 +48,9 @@ class EntryTile extends StatelessWidget {
         '[WEB]',
       _ => null,
     };
+    final tag = entry.mocked
+        ? ['[MOCK]', if (origin != null) origin].join(' ')
+        : origin;
     final title = switch (eventName) {
       final name? => '${phaseLabel(event.phase)} · $name',
       _ when entry.isHttp && entry.path.isNotEmpty =>

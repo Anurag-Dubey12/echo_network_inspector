@@ -153,6 +153,9 @@ Attach `InspectorWebViewBridge` to the WebView you want to observe. Register its
 | `platform:web client:dio` | Dio calls recorded in a browser, including reopened capture JSON |
 | `event:order.updated phase:received` | Incoming socket messages whose names match, including WebView sockets |
 | `protocol:sse` | Server-Sent Events traffic |
+| `body:ORD-1042` | Calls whose captured request or response body contains the text |
+| `duration:>500 -host:cdn` | Calls of 500 ms or longer, excluding hosts that contain cdn |
+| `is:mocked` | Calls shaped by an ECHO mock |
 | `flow:"Checkout"` | Traffic associated with an app action named Checkout |
 
 ### Capture and share a flow
@@ -200,6 +203,24 @@ dio.interceptors.add(InspectorDioInterceptor(inspector));
 
 GET, HEAD, and OPTIONS are eligible by default. Set `allowReplayMutations: true` to enable POST, PUT, PATCH, and DELETE, which ask for confirmation in the inspector. ECHO reconstructs bodyless or complete JSON requests and skips incomplete or redacted URLs and bodies. Imported and restored calls are read-only for replay.
 
+## Mock an HTTP response
+
+Test empty states, expired sessions, and slow networks without changing the server. Open a captured Dio or `package:http` call, tap **Mock this call**, edit the response, and save. The next matching call receives it. Use the **Mock responses** button in Traffic to switch rules on and off.
+
+Rules can also be added in code:
+
+```dart
+inspector.mocks
+  ..add(EchoMock(url: '/orders', body: {'orders': []}))
+  ..add(EchoMock(url: '/login', method: 'POST', statusCode: 401))
+  ..add(EchoMock.connectionError(url: 'api.example.com/offline'))
+  ..add(EchoMock.latency(url: '/feed/*', delay: Duration(seconds: 3)));
+```
+
+`*` is a wildcard. Start with `/` to match a path on every host. Scheme and query are ignored, and the newest matching rule wins. Mocked calls show `[MOCK]` in Traffic and stay marked in exports.
+
+Mocks work only while capture is active, so they are off in release builds by default. They last until the app restarts. WebView, WebSocket, and native traffic is not mocked. A mock matches by URL, so on a GraphQL endpoint it answers every operation. In Dio, a mocked response skips request interceptors added after ECHO.
+
 ## Persist history on the device
 
 Pass a private application file and attach history before starting capture. On the web, supply your own `EchoHistoryStore` implementation.
@@ -243,6 +264,7 @@ Use **Compare call** to review differences between two HTTP requests or response
 ```dart
 final inspector = EchoNetworkInspector(
   maxEvents: 500,
+  maxRetainedBytes: 64 * 1024 * 1024,
   sensitiveKeys: {'privateField'},
   showSensitiveValues: false,
   capturePlainText: false,
@@ -250,7 +272,7 @@ final inspector = EchoNetworkInspector(
 ```
 
 - Capture defaults to debug builds. Set `enabled` when you need an explicit policy.
-- `maxEvents` limits the number of retained traffic rows. An HTTP request and its result occupy one row and are evicted together. The Traffic header shows how many rows have been dropped. Supported payloads have no per-body byte limit by default. Set a positive `maxPayloadBytes` value, such as `8 * 1024`, to limit how much the inspector retains per body. Live capture uses device memory. JSON capture files have a separate 32 MiB limit.
+- `maxEvents` limits the number of retained traffic rows. An HTTP request and its result occupy one row and are evicted together. The Traffic header shows how many rows have been dropped. Supported payloads have no per-body byte limit by default. Set a positive `maxPayloadBytes` value, such as `8 * 1024`, to limit how much the inspector retains per body. `maxRetainedBytes` keeps all bodies together within about 64 MiB by default and drops the oldest completed rows first. Set it to `0` for no budget. JSON capture files have a separate 32 MiB limit.
 - Header, query, form, and structured payload keys covered by the redaction policy are masked as `[REDACTED]` before storage. For example, ECHO masks `Authorization`, `Cookie`, `Set-Cookie`, and `X-API-Key` values regardless of header name casing. Add your app's own sensitive field names with `sensitiveKeys`.
 - `showSensitiveValues` defaults to `true` for live detail screens. Set it to `false` to mask sensitive headers and body fields on screen. ECHO’s report buttons, exports, saved history, and replay use redacted capture data.
 - Set `capturePlainText: true` in a trusted debug session to see free-text bodies and console messages. Use `capturePayloads: false` for metadata-only capture.

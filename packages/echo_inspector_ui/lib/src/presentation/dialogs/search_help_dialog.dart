@@ -19,9 +19,15 @@ Future<void> showSearchHelpDialog(BuildContext context) => showDialog<void>(
             SelectableText('event:order.updated phase:received'),
             SizedBox(height: 8),
             SelectableText('flow:"Checkout flow" platform:web'),
+            SizedBox(height: 8),
+            SelectableText('body:ORD-1042 duration:>500 -host:cdn'),
             SizedBox(height: 14),
             Text(
-              'Filters include status, method, host, path, flow, protocol, source, platform, phase, and event. Use quotes around values with spaces.',
+              'Words also match captured headers and bodies. Add - before a filter to exclude it.',
+            ),
+            SizedBox(height: 8),
+            Text(
+              'Filters include status, method, host, path, body, header, duration, is:mocked, flow, protocol, source, platform, phase, and event. Use quotes around values with spaces.',
             ),
           ],
         ),

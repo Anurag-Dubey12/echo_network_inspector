@@ -1,3 +1,9 @@
+## 0.3.1
+
+- Add `EchoMock` and `inspector.mocks` for the HTTP adapters, and mark mocked events in captures.
+- Add `maxRetainedBytes`, which drops the oldest completed rows once retained bodies pass about 64 MiB.
+- Add `buildEchoCurl` and `entryCount`, and share one events snapshot until traffic changes.
+
 ## 0.3.0
 
 - Default to full supported payload capture. A positive `maxPayloadBytes` retains the configured cap.
