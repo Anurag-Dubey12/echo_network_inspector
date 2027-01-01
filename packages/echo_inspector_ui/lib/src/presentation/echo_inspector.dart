@@ -8,6 +8,8 @@ import 'inspector_navigation.dart';
 /// Use this instance with your network adapters and pass [navigatorKey] to
 /// the app. Dispose the inspector when its owner is finished.
 class EchoInspector extends EchoNetworkInspector {
+  /// Set [captureLogs] to show debugPrint output and uncaught errors beside
+  /// traffic. See [captureAppLogs].
   EchoInspector({
     super.enabled,
     super.showOverlayBubble,
@@ -22,7 +24,9 @@ class EchoInspector extends EchoNetworkInspector {
     super.sensitiveKeys,
     GlobalKey<NavigatorState>? navigatorKey,
     bool showWhenEmpty = true,
+    bool captureLogs = false,
   }) {
+    if (captureLogs) captureAppLogs();
     _navigation = InspectorNavigation(
       inspector: this,
       navigatorKey: navigatorKey,

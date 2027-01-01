@@ -27,7 +27,7 @@ Future<void> showSearchHelpDialog(BuildContext context) => showDialog<void>(
             ),
             SizedBox(height: 8),
             Text(
-              'Filters include status, method, host, path, body, header, duration, is:mocked, flow, protocol, source, platform, phase, and event. Use quotes around values with spaces.',
+              'Filters include status, method, host, path, body, header, duration, is:mocked, is:log, level, flow, protocol, source, platform, phase, and event. Use quotes around values with spaces.',
             ),
           ],
         ),

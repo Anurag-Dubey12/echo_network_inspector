@@ -156,6 +156,7 @@ Attach `InspectorWebViewBridge` to the WebView you want to observe. Register its
 | `body:ORD-1042` | Calls whose captured request or response body contains the text |
 | `duration:>500 -host:cdn` | Calls of 500 ms or longer, excluding hosts that contain cdn |
 | `is:mocked` | Calls shaped by an ECHO mock |
+| `is:log level:error` | App logs recorded as errors. Use `-is:log` to hide logs |
 | `flow:"Checkout"` | Traffic associated with an app action named Checkout |
 
 ### Capture and share a flow
@@ -202,6 +203,27 @@ dio.interceptors.add(InspectorDioInterceptor(inspector));
 ```
 
 GET, HEAD, and OPTIONS are eligible by default. Set `allowReplayMutations: true` to enable POST, PUT, PATCH, and DELETE, which ask for confirmation in the inspector. ECHO reconstructs bodyless or complete JSON requests and skips incomplete or redacted URLs and bodies. Imported and restored calls are read-only for replay.
+
+## Show app logs beside traffic
+
+See what the app was doing when a request failed. Turn on automatic logs to record `debugPrint` output, Flutter errors, and uncaught errors:
+
+```dart
+final inspector = EchoInspector(captureLogs: true);
+```
+
+Or write your own entries:
+
+```dart
+inspector.log('Cart loaded', tag: 'Checkout');
+inspector.log('Payment failed', level: EchoLogLevel.error, error: error);
+```
+
+Tap the floating counter, then **Logs**. Logs written inside `runInTrace` join that flow. They have their own retention limit, so a chatty app does not push out its requests, and the counter shows network traffic only.
+
+Existing error handlers keep running. If your crash reporter replaces them, set it up before ECHO. Plain `print` output is not captured.
+
+ECHO masks bearer tokens and values written as `key: value` or `key=value` with a sensitive key in copies, exports, and saved history. It cannot recognize other secrets in free text, so keep them out of logs.
 
 ## Mock an HTTP response
 

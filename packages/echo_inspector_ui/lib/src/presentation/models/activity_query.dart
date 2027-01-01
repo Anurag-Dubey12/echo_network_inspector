@@ -65,7 +65,12 @@ bool _matchesTerm(InspectionEntry entry, _QueryTerm term) {
     'body' => term.inBody(entry),
     'header' => term.inHeaders(entry),
     'duration' => _matchesDuration(entry.duration, value),
-    'is' => value == 'mocked' && entry.mocked,
+    'is' => switch (value) {
+        'mocked' => entry.mocked,
+        'log' => entry.isLog,
+        _ => false,
+      },
+    'level' => entry.isLog && event.label.toLowerCase().startsWith(value),
     'method' => entry.isHttp && event.label.toLowerCase() == value,
     'phase' => event.phase.name.toLowerCase() == value,
     'event' => entry.socketEventName?.toLowerCase().contains(value) ?? false,

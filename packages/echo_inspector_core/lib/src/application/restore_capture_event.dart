@@ -20,11 +20,16 @@ NetworkEvent restoreCaptureEvent(
     }
   }
   final preview = capturePayloads
-      ? sanitizer.payload(
-          event.payload,
-          mediaType,
-          onIncomplete: () => incomplete = true,
-        )
+      ? event.isAppLog && event.payload != null
+          ? sanitizer.logText(
+              event.payload!,
+              onIncomplete: () => incomplete = true,
+            )
+          : sanitizer.payload(
+              event.payload,
+              mediaType,
+              onIncomplete: () => incomplete = true,
+            )
       : null;
   return NetworkEvent(
     id: event.id,

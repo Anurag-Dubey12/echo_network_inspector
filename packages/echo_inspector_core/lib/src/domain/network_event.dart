@@ -81,6 +81,14 @@ final class NetworkEvent {
       source == NetworkSource.http &&
       const {'OkHttp', 'URLSession'}.contains(client);
 
+  static const appLogClient = 'App log';
+
+  /// Whether this is an application log instead of network traffic.
+  bool get isAppLog =>
+      client == appLogClient &&
+      source == NetworkSource.protocol &&
+      phase == NetworkPhase.console;
+
   bool get isHttpExchange =>
       (source == NetworkSource.http || source == NetworkSource.webView) &&
       switch (phase) {

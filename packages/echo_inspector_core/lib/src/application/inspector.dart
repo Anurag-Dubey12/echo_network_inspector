@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart'
 import '../domain/echo_history_store.dart';
 import '../domain/echo_mock.dart';
 import '../domain/echo_replay_request.dart';
+import '../domain/enums/echo_log_level.dart';
 import '../domain/enums/network_phase.dart';
 import '../domain/enums/network_platform.dart';
 import '../domain/enums/network_protocol.dart';
@@ -13,6 +14,7 @@ import '../domain/enums/network_source.dart';
 import '../domain/network_event.dart';
 import '../domain/network_trace.dart';
 import '../infrastructure/trace_import.dart';
+import 'app_log_capture.dart';
 import 'capture_history_writer.dart';
 import 'capture_sanitizer.dart';
 import 'capture_timeline.dart';
@@ -76,6 +78,8 @@ class EchoNetworkInspector extends ChangeNotifier {
   final bool showSensitiveValues;
 
   /// Maximum retained rows. An HTTP exchange counts as one row.
+  ///
+  /// Application logs have a separate limit of the same size.
   final int maxEvents;
 
   /// Maximum bytes per captured payload. Defaults to zero for no byte limit.
@@ -117,8 +121,85 @@ class EchoNetworkInspector extends ChangeNotifier {
   /// A snapshot of the capture history, ordered from oldest to newest.
   List<NetworkEvent> get events => _timeline.events;
 
-  /// Retained rows, where an HTTP request and its result count once.
+  /// Retained traffic rows. An HTTP request and its result count once, and
+  /// application logs are not included.
   int get entryCount => _timeline.entryCount;
+
+  /// Adds an application log beside the traffic it relates to.
+  ///
+  /// Logs inside [runInTrace] join its flow. Recognized `key: value` secrets
+  /// and bearer tokens are masked in copies, exports, and saved history. Other
+  /// text is kept as written, so leave secrets and personal data out of logs.
+  void log(
+    String message, {
+    EchoLogLevel level = EchoLogLevel.info,
+    String? tag,
+    Object? error,
+    StackTrace? stackTrace,
+  }) {
+    if (!isCapturing) return;
+    final session = beginCaptureSession();
+    final text = [
+      message,
+      if (error != null) 'Error: $error',
+      if (stackTrace != null) '$stackTrace'.trimRight(),
+    ].join('\n');
+    var incomplete = !capturePayloads;
+    final preview = capturePayloads
+        ? _sanitizer.logText(text, onIncomplete: () => incomplete = true)
+        : null;
+    final trace = session.trace;
+    final event = NetworkEvent(
+      id: ++_sequence,
+      session: session.id,
+      time: DateTime.now(),
+      source: NetworkSource.protocol,
+      platform: kIsWeb ? NetworkPlatform.web : null,
+      protocol: NetworkProtocol.custom,
+      phase: NetworkPhase.console,
+      label: level.label,
+      client: NetworkEvent.appLogClient,
+      trace: trace == null
+          ? null
+          : NetworkTrace(trace.id, _sanitizer.label(trace.label)),
+      details: tag == null ? null : _sanitizer.details(tag),
+      payload: preview,
+      payloadIncomplete: incomplete,
+    );
+    final display = preview?.contains(CaptureSanitizer.redactedValue) == true
+        ? _displaySanitizer?.logText(text, onIncomplete: () {})
+        : null;
+    if (display != null) {
+      _displayPreviews[event] = (headers: null, payload: display);
+    }
+    _append(event, (preview?.length ?? 0) + (display?.length ?? 0));
+  }
+
+  /// Logs debugPrint output, Flutter errors, and uncaught errors automatically.
+  ///
+  /// Existing handlers keep running. Set up a crash reporter first if it
+  /// replaces the error handlers. Plain `print` output is not included. The
+  /// capture ends when the returned callback runs or the inspector is disposed.
+  void Function() captureAppLogs() {
+    if (!isCapturing) return () {};
+    return _stopLogs ??= _startLogs();
+  }
+
+  void Function()? _stopLogs;
+
+  void Function() _startLogs() {
+    final stop = startAppLogCapture(this);
+    return () {
+      stop();
+      _stopLogs = null;
+    };
+  }
+
+  void _append(NetworkEvent event, int size) {
+    _timeline.add(event, size: size);
+    _history?.schedule(() => events);
+    _scheduleNotification();
+  }
 
   /// Header values for a live detail page. Use [events] for exports.
   Map<String, String> headersForDisplay(NetworkEvent event) =>
@@ -345,9 +426,7 @@ class EchoNetworkInspector extends ChangeNotifier {
         retainedSize += displayPayload?.length ?? 0;
       }
     }
-    _timeline.add(event, size: retainedSize);
-    _history?.schedule(() => events);
-    _scheduleNotification();
+    _append(event, retainedSize);
   }
 
   /// Removes all captured entries and their stored session associations.
@@ -371,6 +450,7 @@ class EchoNetworkInspector extends ChangeNotifier {
 
   @override
   void dispose() {
+    _stopLogs?.call();
     _disposed = true;
     _history?.finish(events);
     _displayPreviews = Expando();

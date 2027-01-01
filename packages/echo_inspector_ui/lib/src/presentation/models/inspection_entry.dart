@@ -14,6 +14,7 @@ final class InspectionEntry {
       event.socketEventName ?? _socketEventName(event);
 
   bool get mocked => event.mocked || (request?.mocked ?? false);
+  bool get isLog => event.isAppLog;
   bool get isHttp => event.isHttpExchange;
   bool get pending => isHttp && event.phase == NetworkPhase.request;
   bool get cancelled => event.phase == NetworkPhase.cancelled;
@@ -26,6 +27,7 @@ final class InspectionEntry {
   bool get failed =>
       !cancelled &&
       (event.phase == NetworkPhase.error ||
+          isLog && event.label == EchoLogLevel.error.label ||
           event.graphQlOutcome == GraphQlOutcome.failure ||
           (event.statusCode ?? 0) >= 400);
   NetworkEvent? get result => isHttp && !pending ? event : null;

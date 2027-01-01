@@ -8,7 +8,10 @@ import '../models/inspection_entry.dart';
 Color entryAccent(BuildContext context, InspectionEntry entry) {
   final colors = Theme.of(context).colorScheme;
   if (entry.failed) return inspectorFailure;
-  if (entry.pending) return colors.tertiary;
+  if (entry.pending ||
+      entry.isLog && entry.event.label == EchoLogLevel.warning.label) {
+    return colors.tertiary;
+  }
   if (entry.cancelled) return colors.onSurfaceVariant;
   if (entry.partial) return colors.tertiary;
   if (entry.graphQlOutcomeUnavailable) return colors.onSurfaceVariant;
@@ -52,6 +55,7 @@ class EntryTile extends StatelessWidget {
         ? ['[MOCK]', if (origin != null) origin].join(' ')
         : origin;
     final title = switch (eventName) {
+      _ when entry.isLog => [event.label, event.details].nonNulls.join(' · '),
       final name? => '${phaseLabel(event.phase)} · $name',
       _ when entry.isHttp && entry.path.isNotEmpty =>
         '${event.label}  ${entry.path}',
@@ -89,7 +93,7 @@ class EntryTile extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.titleSmall?.copyWith(
                             fontWeight: FontWeight.w700,
-                            color: entry.isHttp ? accent : null,
+                            color: entry.isHttp || entry.isLog ? accent : null,
                           ),
                         ),
                       ),
@@ -154,7 +158,8 @@ class EntryTile extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: secondary,
                         ),
-                      if (event.protocol != NetworkProtocol.http ||
+                      if (!entry.isLog &&
+                              event.protocol != NetworkProtocol.http ||
                           event.source == NetworkSource.webView)
                         Text(
                             switch ((event.source, event.protocol)) {
@@ -183,7 +188,7 @@ class EntryTile extends StatelessWidget {
                 ],
               ),
             ),
-            if (entry.isHttp || entry.failed) ...[
+            if (entry.isHttp || entry.failed && !entry.isLog) ...[
               const SizedBox(width: 12),
               Text(
                 statusLabel(entry),
