@@ -4,10 +4,12 @@ import 'package:flutter/material.dart';
 
 /// Lazily lays out a payload inside the detail tab's scroll view.
 class PayloadBrowser extends StatefulWidget {
-  const PayloadBrowser({super.key, required this.payload, this.onCopy});
+  const PayloadBrowser(
+      {super.key, required this.payload, this.onCopy, this.onCopyBody});
 
   final String payload;
   final VoidCallback? onCopy;
+  final VoidCallback? onCopyBody;
 
   @override
   State<PayloadBrowser> createState() => _PayloadBrowserState();
@@ -56,10 +58,20 @@ class _PayloadBrowserState extends State<PayloadBrowser> {
           if (copy != null && index == 0) {
             return Align(
               alignment: AlignmentDirectional.centerEnd,
-              child: IconButton(
-                tooltip: 'Copy payload report',
-                onPressed: copy,
-                icon: const Icon(Icons.content_copy, size: 19),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (widget.onCopyBody case final copyBody?)
+                    TextButton(
+                      onPressed: copyBody,
+                      child: const Text('Copy body'),
+                    ),
+                  IconButton(
+                    tooltip: 'Copy payload report',
+                    onPressed: copy,
+                    icon: const Icon(Icons.content_copy, size: 19),
+                  ),
+                ],
               ),
             );
           }

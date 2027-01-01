@@ -9,4 +9,4 @@ export 'src/infrastructure/trace_import.dart' show decodeEchoTrace;
 export 'src/infrastructure/trace_limits.dart'
     show echoCaptureSizeError, maxEchoCaptureBytes;
 export 'src/infrastructure/text_capture_report.dart'
-    show formatEchoCaptureReport;
+    show buildEchoCurl, formatEchoCaptureReport;

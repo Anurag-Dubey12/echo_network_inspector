@@ -1,3 +1,12 @@
+## 0.7.0
+
+- Mock Dio and package:http calls with a response, a connection error, or extra delay. Open a captured call and choose **Mock this call**, or add an `EchoMock` in code.
+- Search captured headers and bodies. Add `body:`, `header:`, `duration:`, and `is:mocked` filters, and exclude matches with `-`.
+- Filter errors, pending and slow calls, GraphQL, sockets, WebViews, and mocks with one tap.
+- Copy a sanitized cURL command or response body from call details.
+- Keep retained bodies within about 64 MiB by default. Set `maxRetainedBytes` to change the budget or `0` to remove it.
+- Reuse parsed rows and search results during live traffic.
+
 ## 0.6.1
 
 - Show headers and large payloads in one continuous scroll with lazy rendering.

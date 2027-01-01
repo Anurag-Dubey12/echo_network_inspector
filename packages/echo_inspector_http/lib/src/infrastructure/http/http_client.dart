@@ -33,6 +33,7 @@ class InspectorHttpClient extends http.BaseClient {
       inspector.maxPayloadBytes,
     );
     final uri = httpCaptureUri(request.url, requestProtocol);
+    final mock = inspector.mockFor(request.method, request.url);
     inspector.record(
       session: session.id,
       trace: session.trace,
@@ -50,6 +51,7 @@ class InspectorHttpClient extends http.BaseClient {
         inspector.maxPayloadBytes,
       ),
       contentType: requestContentType,
+      mocked: mock != null,
     );
 
     Duration? sseHeadersElapsed;
@@ -97,12 +99,15 @@ class InspectorHttpClient extends http.BaseClient {
         contentType: responseContentType,
         details: error?.runtimeType.toString(),
         payload: payload,
+        mocked: mock != null,
       );
     }
 
     final http.StreamedResponse response;
     try {
-      response = await _client.send(request);
+      response = mock == null
+          ? await _client.send(request)
+          : await _sendMock(request, mock);
     } catch (error) {
       recordResult(null, error: error);
       rethrow;
@@ -212,6 +217,30 @@ class InspectorHttpClient extends http.BaseClient {
       isRedirect: response.isRedirect,
       persistentConnection: response.persistentConnection,
       reasonPhrase: response.reasonPhrase,
+    );
+  }
+
+  Future<http.StreamedResponse> _sendMock(
+    http.BaseRequest request,
+    EchoMock mock,
+  ) async {
+    if (mock.delay > Duration.zero) await Future<void>.delayed(mock.delay);
+    if (mock.outcome == EchoMockOutcome.latency) return _client.send(request);
+
+    // Consume the body so streamed uploads finish as they would on a socket.
+    await request.finalize().drain<void>();
+    if (mock.outcome == EchoMockOutcome.connectionError) {
+      throw http.ClientException('Simulated by an ECHO mock.', request.url);
+    }
+    return http.StreamedResponse(
+      http.ByteStream.fromBytes(mock.bodyBytes),
+      mock.statusCode,
+      contentLength: mock.bodyBytes.length,
+      request: request,
+      headers: {
+        for (final header in mock.headers.entries)
+          header.key.toLowerCase(): header.value,
+      },
     );
   }
 

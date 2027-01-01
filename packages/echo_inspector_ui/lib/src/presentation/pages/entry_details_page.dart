@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'package:echo_inspector_core/diagnostics.dart';
 import 'package:echo_inspector_core/echo_inspector_core.dart';
 import '../../infrastructure/capture_report.dart';
 import '../enums/timeline_selection.dart';
 import '../models/activity_query.dart';
 import '../models/inspection_entry.dart';
+import '../models/mock_draft.dart';
 import '../widgets/entry_details/entry_details_fields.dart';
 import '../widgets/entry_details/entry_details_heading.dart';
 import '../widgets/entry_details/entry_details_scroll.dart';
@@ -14,6 +16,7 @@ import '../widgets/entry_tile.dart';
 import '../widgets/payload_browser.dart';
 import '../widgets/replay_call_button.dart';
 import '../widgets/share_capture_button.dart';
+import 'mock_editor_page.dart';
 
 class EntryDetailsPage extends StatelessWidget {
   const EntryDetailsPage({
@@ -101,24 +104,43 @@ class EntryDetailsPage extends StatelessWidget {
     final event = entry.event;
     final request = entry.sent;
     final liveInspector = inspector;
+    final curl = request == null ? null : buildEchoCurl(request);
     return [
-      if (!entry.pending &&
-          request != null &&
-          liveInspector != null &&
-          liveInspector.prepareReplay(request) != null)
-        Align(
-          alignment: Alignment.centerLeft,
-          child: ReplayCallButton(inspector: liveInspector, request: request),
-        ),
-      if (entry.trace != null)
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: TextButton.icon(
-            onPressed: () => Navigator.pop(context, TimelineSelection.flow),
-            icon: const Icon(Icons.filter_alt_outlined, size: 18),
-            label: const Text('View this flow'),
-          ),
-        ),
+      Wrap(
+        children: [
+          if (!entry.pending &&
+              request != null &&
+              liveInspector != null &&
+              liveInspector.prepareReplay(request) != null)
+            ReplayCallButton(inspector: liveInspector, request: request),
+          if (curl != null)
+            TextButton.icon(
+              onPressed: () => _copy(
+                context,
+                curl.command,
+                curl.bodyOmitted
+                    ? 'cURL copied without the request body'
+                    : 'cURL copied',
+              ),
+              icon: const Icon(Icons.terminal, size: 18),
+              label: const Text('Copy cURL'),
+            ),
+          if (liveInspector != null &&
+              liveInspector.isCapturing &&
+              canMock(entry))
+            TextButton.icon(
+              onPressed: () => _mock(context, liveInspector),
+              icon: const Icon(Icons.theater_comedy_outlined, size: 18),
+              label: const Text('Mock this call'),
+            ),
+          if (entry.trace != null)
+            TextButton.icon(
+              onPressed: () => Navigator.pop(context, TimelineSelection.flow),
+              icon: const Icon(Icons.filter_alt_outlined, size: 18),
+              label: const Text('View this flow'),
+            ),
+        ],
+      ),
       EntryDetailsFields(
         statusColor: entryAccent(context, entry),
         values: {
@@ -147,6 +169,7 @@ class EntryDetailsPage extends StatelessWidget {
             'Client': value,
           if (entry.platform case final platform?)
             'Platform': platform.displayName,
+          if (entry.mocked) 'Mocked by ECHO': 'Yes',
           'Protocol': event.protocol.displayName,
           if (entry.trace case final flow?) 'Flow': flow.label,
           if (event.protocol == NetworkProtocol.graphQl && !entry.pending) ...{
@@ -193,7 +216,38 @@ class EntryDetailsPage extends StatelessWidget {
       PayloadBrowser(
         payload: inspector?.payloadForDisplay(event) ?? event.payload!,
         onCopy: () => _copyReport(context),
+        // Copies leave the app, so they use the redacted capture.
+        onCopyBody: () => _copy(context, event.payload!, 'Body copied'),
       );
+
+  Future<void> _mock(
+    BuildContext context,
+    EchoNetworkInspector inspector,
+  ) async {
+    final draft = draftMock(entry, inspector);
+    final saved = await openMockEditor(
+      context,
+      inspector.mocks,
+      draft: draft.mock,
+      notice: draft.notice,
+    );
+    if (saved && context.mounted) {
+      _notify(context, 'Mock active for matching calls');
+    }
+  }
+
+  Future<void> _copy(BuildContext context, String text, String message) async {
+    try {
+      await Clipboard.setData(ClipboardData(text: text));
+    } on PlatformException {
+      message = 'Could not copy to the clipboard';
+    }
+    if (context.mounted) _notify(context, message);
+  }
+
+  void _notify(BuildContext context, String message) =>
+      ScaffoldMessenger.maybeOf(context)
+          ?.showSnackBar(SnackBar(content: Text(message)));
 
   Future<void> _copyReport(BuildContext context) async {
     final events = entry.isHttp ? sessionEvents() : [entry.event];

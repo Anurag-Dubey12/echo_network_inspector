@@ -3,50 +3,108 @@ import 'inspection_entry.dart';
 
 /// Compiles words and structured filters once per search change.
 bool Function(InspectionEntry) compileActivityQuery(String input) {
-  final terms = RegExp(r'[^\s"]*"[^"]*"|\S+')
-      .allMatches(input.toLowerCase())
-      .map((match) => match[0]!.replaceAll('"', ''))
-      .toList();
-  return (entry) => terms.every((term) {
-        final event = entry.event;
-        final split = term.indexOf(':');
-        final field = split < 0 ? '' : term.substring(0, split);
-        final value = split < 0 ? term : term.substring(split + 1);
-        if (value.isEmpty) return true;
-        return switch (field) {
-          'status' => matchesStatus(entry, value),
-          'method' => entry.isHttp && event.label.toLowerCase() == value,
-          'phase' => event.phase.name.toLowerCase() == value,
-          'event' =>
-            entry.socketEventName?.toLowerCase().contains(value) ?? false,
-          'host' => entry.origin.toLowerCase().contains(value),
-          'path' => entry.path.toLowerCase().contains(value),
-          'flow' ||
-          'trace' =>
-            (entry.trace?.label.toLowerCase() ?? '').contains(value),
-          'source' => value == 'native'
-              ? event.isNative
-              : event.source.name.toLowerCase() == value,
-          'client' =>
-            (entry.sent?.client ?? event.client)?.toLowerCase() == value,
-          'platform' => entry.platform?.name == value,
-          'protocol' => event.protocol.name.toLowerCase() == value ||
-              event.protocol.displayName.toLowerCase() == value,
-          _ => [
-              event.label,
-              entry.socketEventName,
-              phaseLabel(event.phase),
-              event.url,
-              event.statusCode,
-              event.protocol.displayName,
-              entry.trace?.label,
-              event.details,
-              if (event.phase == NetworkPhase.console) event.payload,
-              event.source.name,
-              entry.request?.url,
-            ].join(' ').toLowerCase().contains(term),
-        };
-      });
+  final terms = [
+    for (final match
+        in RegExp(r'[^\s"]*"[^"]*"|\S+').allMatches(input.toLowerCase()))
+      _QueryTerm(match[0]!),
+  ];
+  if (terms.isEmpty) return (_) => true;
+  // Live updates reuse entries, so large bodies are scanned once per query.
+  final results = Expando<bool>();
+  return (entry) => results[entry] ??=
+      terms.every((term) => term.negated != _matchesTerm(entry, term));
+}
+
+final class _QueryTerm {
+  factory _QueryTerm(String source) {
+    final negated = source.length > 1 && source.startsWith('-');
+    final text = source.substring(negated ? 1 : 0).replaceAll('"', '');
+    final split = text.indexOf(':');
+    return _QueryTerm._(
+      negated,
+      text,
+      split < 0 ? '' : text.substring(0, split),
+      split < 0 ? text : text.substring(split + 1),
+    );
+  }
+
+  _QueryTerm._(this.negated, this.text, this.field, this.value);
+
+  final bool negated;
+  final String text;
+  final String field;
+  final String value;
+
+  // A case-insensitive match avoids a lowercase copy of every body.
+  late final _textPattern = RegExp(RegExp.escape(text), caseSensitive: false);
+  late final _valuePattern = RegExp(RegExp.escape(value), caseSensitive: false);
+
+  bool inBody(InspectionEntry entry, {bool wholeTerm = false}) {
+    final pattern = wholeTerm ? _textPattern : _valuePattern;
+    return pattern.hasMatch(entry.event.payload ?? '') ||
+        pattern.hasMatch(entry.request?.payload ?? '');
+  }
+
+  bool inHeaders(InspectionEntry entry, {bool wholeTerm = false}) {
+    final pattern = wholeTerm ? _textPattern : _valuePattern;
+    return [entry.event, if (entry.request case final sent?) sent].any(
+      (event) => event.headers.entries.any(
+        (header) => pattern.hasMatch('${header.key}: ${header.value}'),
+      ),
+    );
+  }
+}
+
+bool _matchesTerm(InspectionEntry entry, _QueryTerm term) {
+  final event = entry.event;
+  final value = term.value;
+  // An unfinished filter such as `-status:` should not hide every row.
+  if (value.isEmpty) return !term.negated;
+  return switch (term.field) {
+    'status' => matchesStatus(entry, value),
+    'body' => term.inBody(entry),
+    'header' => term.inHeaders(entry),
+    'duration' => _matchesDuration(entry.duration, value),
+    'is' => value == 'mocked' && entry.mocked,
+    'method' => entry.isHttp && event.label.toLowerCase() == value,
+    'phase' => event.phase.name.toLowerCase() == value,
+    'event' => entry.socketEventName?.toLowerCase().contains(value) ?? false,
+    'host' => entry.origin.toLowerCase().contains(value),
+    'path' => entry.path.toLowerCase().contains(value),
+    'flow' ||
+    'trace' =>
+      (entry.trace?.label.toLowerCase() ?? '').contains(value),
+    'source' => value == 'native'
+        ? event.isNative
+        : event.source.name.toLowerCase() == value,
+    'client' => (entry.sent?.client ?? event.client)?.toLowerCase() == value,
+    'platform' => entry.platform?.name == value,
+    'protocol' => event.protocol.name.toLowerCase() == value ||
+        event.protocol.displayName.toLowerCase() == value,
+    _ => [
+          event.label,
+          entry.socketEventName,
+          phaseLabel(event.phase),
+          event.url,
+          event.statusCode,
+          event.protocol.displayName,
+          entry.trace?.label,
+          event.details,
+          event.source.name,
+          entry.request?.url,
+        ].join(' ').toLowerCase().contains(term.text) ||
+        term.inHeaders(entry, wholeTerm: true) ||
+        term.inBody(entry, wholeTerm: true),
+  };
+}
+
+/// Accepts `>500`, `<500`, or a plain minimum, in milliseconds.
+bool _matchesDuration(Duration? duration, String value) {
+  final limit = int.tryParse(value.replaceFirst(RegExp('^[<>]'), ''));
+  if (duration == null || limit == null) return false;
+  return value.startsWith('<')
+      ? duration.inMilliseconds < limit
+      : duration.inMilliseconds >= limit;
 }
 
 bool matchesStatus(InspectionEntry entry, String value) {

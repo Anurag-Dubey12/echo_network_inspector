@@ -33,6 +33,7 @@ final class NetworkEvent {
     this.details,
     this.payload,
     this.payloadIncomplete,
+    this.mocked = false,
   }) : headers = Map.unmodifiable(headers);
 
   final int id;
@@ -71,6 +72,9 @@ final class NetworkEvent {
 
   /// Whether the preview lost body data. Null means the capture predates this flag.
   final bool? payloadIncomplete;
+
+  /// Whether an ECHO mock answered, failed, or delayed this call.
+  final bool mocked;
 
   /// Whether the event came from the optional native client bridge.
   bool get isNative =>

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -21,10 +22,12 @@ class InspectorDioInterceptor extends Interceptor {
         Stopwatch stopwatch,
         NetworkProtocol? protocol,
         Uri uri,
+        bool mocked,
       })>();
 
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
+    final mock = inspector.mockFor(options.method, options.uri);
     if (inspector.isCapturing) {
       final session = inspector.beginCaptureSession();
       final uri = options.uri;
@@ -36,6 +39,7 @@ class InspectorDioInterceptor extends Interceptor {
         stopwatch: Stopwatch()..start(),
         protocol: protocol,
         uri: captureUri,
+        mocked: mock != null,
       );
       inspector.record(
         session: session.id,
@@ -50,9 +54,98 @@ class InspectorDioInterceptor extends Interceptor {
         protocol: protocol,
         payload: payload,
         contentType: options.contentType,
+        mocked: mock != null,
       );
     }
-    handler.next(options);
+    if (mock == null) {
+      handler.next(options);
+    } else {
+      unawaited(_applyMock(mock, options, handler));
+    }
+  }
+
+  // Resolving through the following interceptors keeps capture, app
+  // interceptors, and error handling the same as for a real response.
+  Future<void> _applyMock(
+    EchoMock mock,
+    RequestOptions options,
+    RequestInterceptorHandler handler,
+  ) async {
+    if (mock.delay > Duration.zero) await Future<void>.delayed(mock.delay);
+    switch (mock.outcome) {
+      case EchoMockOutcome.latency:
+        handler.next(options);
+      case EchoMockOutcome.connectionError:
+        handler.reject(
+          DioException.connectionError(
+            requestOptions: options,
+            reason: 'Simulated by an ECHO mock.',
+          ),
+          true,
+        );
+      case EchoMockOutcome.response:
+        final Object? data;
+        try {
+          data = _mockData(mock, options.responseType);
+        } on FormatException catch (error, stack) {
+          // Dio reports a body it cannot decode the same way.
+          handler.reject(
+            DioException(
+              requestOptions: options,
+              error: error,
+              stackTrace: stack,
+            ),
+            true,
+          );
+          return;
+        }
+        final response = Response<dynamic>(
+          requestOptions: options,
+          statusCode: mock.statusCode,
+          headers: Headers.fromMap({
+            for (final header in mock.headers.entries)
+              header.key: [header.value],
+          }),
+          data: data,
+        );
+        if (options.validateStatus(mock.statusCode)) {
+          handler.resolve(response, true);
+        } else {
+          handler.reject(
+            DioException.badResponse(
+              statusCode: mock.statusCode,
+              requestOptions: options,
+              response: response,
+            ),
+            true,
+          );
+        }
+    }
+  }
+
+  Object? _mockData(EchoMock mock, ResponseType type) {
+    String? contentType;
+    for (final header in mock.headers.entries) {
+      if (header.key.toLowerCase() == Headers.contentTypeHeader) {
+        contentType = header.value;
+      }
+    }
+    return switch (type) {
+      ResponseType.bytes => mock.bodyBytes,
+      ResponseType.stream => ResponseBody.fromBytes(
+          mock.bodyBytes,
+          mock.statusCode,
+          headers: {
+            for (final header in mock.headers.entries)
+              header.key: [header.value],
+          },
+        ),
+      ResponseType.json
+          when mock.bodyBytes.isNotEmpty &&
+              Transformer.isJsonMimeType(contentType) =>
+        jsonDecode(mock.bodyText),
+      _ => mock.bodyText,
+    };
   }
 
   @override
@@ -172,6 +265,7 @@ class InspectorDioInterceptor extends Interceptor {
                 ? streamedPayload
                 : data,
         contentType: contentType,
+        mocked: request.mocked,
       );
     }
 

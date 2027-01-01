@@ -1,3 +1,10 @@
+## 0.3.2
+
+- Create, edit, and switch mocks from a captured call or the Mock responses screen.
+- Search headers and bodies, exclude matches with `-`, and filter traffic with one tap.
+- Copy a sanitized cURL command or body from call details.
+- Reuse parsed rows and search results during live traffic.
+
 ## 0.3.1
 
 - Replace payload page controls with lazy continuous scrolling across headers and the body.

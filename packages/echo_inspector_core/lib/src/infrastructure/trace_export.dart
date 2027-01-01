@@ -47,6 +47,7 @@ String encodeEchoTrace(Iterable<NetworkEvent> events, {bool pretty = false}) {
           if (event.payload case final value?) 'payload': value,
           if (event.payloadIncomplete case final value?)
             'payloadIncomplete': value,
+          if (event.mocked) 'mocked': true,
         },
     ],
   });

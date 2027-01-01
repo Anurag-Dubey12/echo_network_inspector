@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart'
     show ChangeNotifier, kDebugMode, kIsWeb;
 
 import '../domain/echo_history_store.dart';
+import '../domain/echo_mock.dart';
 import '../domain/echo_replay_request.dart';
 import '../domain/enums/network_phase.dart';
 import '../domain/enums/network_platform.dart';
@@ -15,6 +16,7 @@ import '../infrastructure/trace_import.dart';
 import 'capture_history_writer.dart';
 import 'capture_sanitizer.dart';
 import 'capture_timeline.dart';
+import 'echo_mocks.dart';
 import 'graphql_outcome_classifier.dart';
 import 'replay_preview.dart';
 import 'restore_capture_event.dart';
@@ -31,6 +33,7 @@ class EchoNetworkInspector extends ChangeNotifier {
     this.showSensitiveValues = true,
     this.maxEvents = 500,
     this.maxPayloadBytes = 0,
+    this.maxRetainedBytes = 64 * 1024 * 1024,
     this.capturePayloads = true,
     this.capturePlainText = false,
     this.replayHandler,
@@ -41,7 +44,10 @@ class EchoNetworkInspector extends ChangeNotifier {
     if (maxPayloadBytes < 0) {
       throw ArgumentError.value(maxPayloadBytes, 'maxPayloadBytes');
     }
-    _timeline = CaptureTimeline(maxEvents);
+    if (maxRetainedBytes < 0) {
+      throw ArgumentError.value(maxRetainedBytes, 'maxRetainedBytes');
+    }
+    _timeline = CaptureTimeline(maxEvents, maxRetainedBytes);
     _sanitizer = CaptureSanitizer(
       maxPayloadBytes: maxPayloadBytes,
       capturePlainText: capturePlainText,
@@ -74,6 +80,12 @@ class EchoNetworkInspector extends ChangeNotifier {
 
   /// Maximum bytes per captured payload. Defaults to zero for no byte limit.
   final int maxPayloadBytes;
+
+  /// Approximate memory budget for all retained bodies, or 0 for no budget.
+  ///
+  /// The oldest completed rows leave first. Pending calls and the newest row
+  /// always stay, so one body larger than the budget remains available.
+  final int maxRetainedBytes;
   final bool capturePayloads;
   final bool capturePlainText;
 
@@ -95,8 +107,18 @@ class EchoNetworkInspector extends ChangeNotifier {
 
   bool get isCapturing => enabled && !_disposed;
 
+  /// Mock responses, failures, and delays for instrumented Dart HTTP clients.
+  final EchoMocks mocks = EchoMocks();
+
+  /// The rule an HTTP adapter should apply. Null whenever capture is inactive.
+  EchoMock? mockFor(String method, Uri uri) =>
+      isCapturing ? mocks.match(method, uri) : null;
+
   /// A snapshot of the capture history, ordered from oldest to newest.
   List<NetworkEvent> get events => _timeline.events;
+
+  /// Retained rows, where an HTTP request and its result count once.
+  int get entryCount => _timeline.entryCount;
 
   /// Header values for a live detail page. Use [events] for exports.
   Map<String, String> headersForDisplay(NetworkEvent event) =>
@@ -137,7 +159,7 @@ class EchoNetworkInspector extends ChangeNotifier {
         for (final id in [safe.id, safe.session, safe.trace?.id ?? 0]) {
           if (id > _sequence) _sequence = id;
         }
-        _timeline.add(safe);
+        _timeline.add(safe, size: safe.payload?.length ?? 0);
       }
       _restoredThrough = _sequence;
       _history = CaptureHistoryWriter(store, onError);
@@ -247,6 +269,7 @@ class EchoNetworkInspector extends ChangeNotifier {
     String? contentType,
     Map<String, String>? socketEventFields,
     bool requiresRetainedRequest = false,
+    bool mocked = false,
   }) {
     if (!isCapturing ||
         requiresRetainedRequest && !_timeline.hasRequest(session)) {
@@ -303,7 +326,9 @@ class EchoNetworkInspector extends ChangeNotifier {
       details: details == null ? null : _sanitizer.details(details),
       payload: preview,
       payloadIncomplete: payloadIncomplete,
+      mocked: mocked,
     );
+    var retainedSize = preview?.length ?? 0;
     if (_displaySanitizer case final display?) {
       final displayHeaders =
           event.headers.containsValue(CaptureSanitizer.redactedValue)
@@ -317,9 +342,10 @@ class EchoNetworkInspector extends ChangeNotifier {
         // Keep live previews separate so they never enter storage or exports.
         _displayPreviews[event] =
             (headers: displayHeaders, payload: displayPayload);
+        retainedSize += displayPayload?.length ?? 0;
       }
     }
-    _timeline.add(event);
+    _timeline.add(event, size: retainedSize);
     _history?.schedule(() => events);
     _scheduleNotification();
   }
@@ -349,6 +375,7 @@ class EchoNetworkInspector extends ChangeNotifier {
     _history?.finish(events);
     _displayPreviews = Expando();
     _timeline.clear();
+    mocks.dispose();
     super.dispose();
   }
 }

@@ -55,5 +55,6 @@ NetworkEvent restoreCaptureEvent(
     details: event.details == null ? null : sanitizer.details(event.details!),
     payload: preview,
     payloadIncomplete: incomplete,
+    mocked: event.mocked,
   );
 }

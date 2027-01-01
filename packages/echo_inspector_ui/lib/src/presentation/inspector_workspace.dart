@@ -14,9 +14,11 @@ import 'models/inspection_entry.dart';
 import 'pages/compare_calls_page.dart';
 import 'pages/compare_flows_page.dart';
 import 'pages/entry_details_page.dart';
+import 'pages/mock_rules_page.dart';
 import 'widgets/entry_tile.dart';
 import 'widgets/capture_statistics.dart';
 import 'widgets/capture_waterfall.dart';
+import 'widgets/quick_filters.dart';
 import 'widgets/share_capture_button.dart';
 
 /// Shares the inspection UI between a live recorder and a read-only snapshot.
@@ -70,6 +72,18 @@ class _InspectorWorkspaceState extends State<InspectorWorkspace>
   late NetworkTrace? _flow = widget.initialFlow;
   bool _openingCapture = false;
   late final _snapshotEntries = buildInspectionEntries(widget.snapshot!);
+
+  List<NetworkEvent>? _builtFrom;
+  List<InspectionEntry> _liveEntries = const [];
+
+  /// Typing and panel changes reuse the rows until new traffic arrives.
+  List<InspectionEntry> _entriesFor(List<NetworkEvent> events) {
+    if (!identical(events, _builtFrom)) {
+      _builtFrom = events;
+      _liveEntries = buildInspectionEntries(events);
+    }
+    return _liveEntries;
+  }
 
   List<NetworkEvent> get _events => widget.snapshot ?? widget.inspector!.events;
 
@@ -125,8 +139,9 @@ class _InspectorWorkspaceState extends State<InspectorWorkspace>
         actions: [
           ShareCaptureButton(
             label: flow == null ? 'Share capture' : 'Share this flow',
-            fileName:
-                flow == null ? 'echo-capture.json' : 'echo-flow-${flow.id}.json',
+            fileName: flow == null
+                ? 'echo-capture.json'
+                : 'echo-flow-${flow.id}.json',
             jsonFileLabel:
                 flow == null ? 'Share JSON file' : 'Share this flow (.json)',
             onOpenCapture:
@@ -136,6 +151,23 @@ class _InspectorWorkspaceState extends State<InspectorWorkspace>
                 : _events.where((event) => event.trace?.id == flow.id).toList(),
           ),
           if (inspector != null) ...[
+            ListenableBuilder(
+              listenable: inspector.mocks,
+              builder: (context, _) {
+                final active = inspector.mocks.activeCount;
+                return IconButton(
+                  tooltip: active == 0
+                      ? 'Mock responses'
+                      : 'Mock responses ($active active)',
+                  onPressed: () => openMockRules(context, inspector.mocks),
+                  icon: Badge(
+                    isLabelVisible: active > 0,
+                    label: Text('$active'),
+                    child: const Icon(Icons.theater_comedy_outlined),
+                  ),
+                );
+              },
+            ),
             IconButton(
               tooltip: 'Clear traffic',
               onPressed: () => _confirmClear(context, inspector),
@@ -154,7 +186,7 @@ class _InspectorWorkspaceState extends State<InspectorWorkspace>
               builder: (context, _) {
                 final entries = inspector == null
                     ? _snapshotEntries
-                    : buildInspectionEntries(inspector.events);
+                    : _entriesFor(inspector.events);
                 final all = flow == null
                     ? entries
                     : entries
@@ -233,6 +265,14 @@ class _InspectorWorkspaceState extends State<InspectorWorkspace>
                         ),
                       ),
                     ),
+                    // Statistics needs the height, and the query stays visible.
+                    if (_panel != InspectorPanel.statistics)
+                      QuickFilters(
+                        search: _search,
+                        onChanged: (value) => setState(
+                          () => _matchesQuery = compileActivityQuery(value),
+                        ),
+                      ),
                     if (flow != null)
                       _scopeBanner(
                         'Flow: ${flow.label} · run ${flow.id}',
@@ -308,10 +348,13 @@ class _InspectorWorkspaceState extends State<InspectorWorkspace>
 
   Future<void> _compareFlows(NetworkTrace flow) async {
     final currentRuns = buildFlowRuns(
-      widget.snapshot == null ? buildInspectionEntries(_events) : _snapshotEntries,
+      widget.snapshot == null
+          ? buildInspectionEntries(_events)
+          : _snapshotEntries,
       widget.fileName ?? 'Live capture',
     );
-    final baseline = currentRuns.where((run) => run.trace.id == flow.id).firstOrNull;
+    final baseline =
+        currentRuns.where((run) => run.trace.id == flow.id).firstOrNull;
     if (baseline == null) return;
 
     final live = widget.liveComparisonSource;
@@ -322,7 +365,8 @@ class _InspectorWorkspaceState extends State<InspectorWorkspace>
         runs: [
           ...currentRuns.where((run) => run.trace.id != flow.id),
           if (live != null)
-            ...buildFlowRuns(buildInspectionEntries(live.events), 'Live capture'),
+            ...buildFlowRuns(
+                buildInspectionEntries(live.events), 'Live capture'),
         ],
       ),
     );

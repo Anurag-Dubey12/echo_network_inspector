@@ -1,3 +1,7 @@
+## 0.3.1
+
+- Apply ECHO mock responses, connection errors, and delays.
+
 ## 0.3.0
 
 - Depend on ECHO Core 0.3 for the default full-payload capture policy.
