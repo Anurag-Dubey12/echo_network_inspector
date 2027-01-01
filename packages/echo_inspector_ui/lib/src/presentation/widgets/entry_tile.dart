@@ -7,7 +7,7 @@ import '../models/inspection_entry.dart';
 
 Color entryAccent(BuildContext context, InspectionEntry entry) {
   final colors = Theme.of(context).colorScheme;
-  if (entry.failed) return inspectorFailure;
+  if (entry.failed) return inspectorFailure(context);
   if (entry.pending ||
       entry.isLog && entry.event.label == EchoLogLevel.warning.label) {
     return colors.tertiary;
@@ -16,7 +16,7 @@ Color entryAccent(BuildContext context, InspectionEntry entry) {
   if (entry.partial) return colors.tertiary;
   if (entry.graphQlOutcomeUnavailable) return colors.onSurfaceVariant;
   final statusGroup = (entry.event.statusCode ?? 0) ~/ 100;
-  if (statusGroup == 2) return inspectorSuccess;
+  if (statusGroup == 2) return inspectorSuccess(context);
   if (statusGroup == 3) return colors.secondary;
   return colors.primary;
 }

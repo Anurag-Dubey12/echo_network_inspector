@@ -1,6 +1,11 @@
 ## 0.3.2
 
-- Create, edit, and switch mocks from a captured call or the Mock responses screen.
+- Create, edit, and switch mocks from a captured call or the Simulate screen.
+- Choose network conditions, serve a saved capture, and manage breakpoints from Simulate.
+- Review, edit, continue, or fail a paused call.
+- Add an ECHO tab to Flutter DevTools.
+- Show new failures and paused calls on the floating counter.
+- Add light and system themes and an image preview.
 - Show app logs with `EchoInspector(captureLogs: true)` and filter them with one tap.
 - Search headers and bodies, exclude matches with `-`, and filter traffic with one tap.
 - Copy a sanitized cURL command or body from call details.

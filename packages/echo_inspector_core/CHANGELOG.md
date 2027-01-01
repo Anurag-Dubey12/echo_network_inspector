@@ -1,6 +1,10 @@
 ## 0.3.1
 
 - Add `EchoMock` and `inspector.mocks` for the HTTP adapters, and mark mocked events in captures.
+- Add `EchoCaptureServer`, `EchoNetworkPreset`, and GraphQL operation matching to `inspector.mocks`.
+- Add `inspector.breakpoints` to hold calls for editing.
+- Format XML bodies with redaction by element and attribute name, and keep image bodies for live preview only.
+- Add an incremental VM Service sync for the DevTools tab.
 - Add `log` and `captureAppLogs`, with a retention limit separate from traffic.
 - Add `maxRetainedBytes`, which drops the oldest completed rows once retained bodies pass about 64 MiB.
 - Add `buildEchoCurl` and `entryCount`, and share one events snapshot until traffic changes.

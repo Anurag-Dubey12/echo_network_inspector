@@ -2,7 +2,7 @@
 library;
 
 export 'src/infrastructure/debug_extensions.dart'
-    show attachEchoInspectorVmService;
+    show attachEchoInspectorVmService, detachEchoInspectorVmService;
 export 'src/infrastructure/har_export.dart' show encodeEchoHar;
 export 'src/infrastructure/trace_export.dart' show encodeEchoTrace;
 export 'src/infrastructure/trace_import.dart' show decodeEchoTrace;

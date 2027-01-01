@@ -2,3 +2,8 @@ include: package:flutter_lints/flutter.yaml
 
 # Additional information about this file can be found at
 # https://dart.dev/guides/language/analysis-options
+
+analyzer:
+  exclude:
+    # Needs a newer Flutter than the packages, so it is analyzed on its own.
+    - tool/devtools_extension/**

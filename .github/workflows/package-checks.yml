@@ -47,6 +47,13 @@ jobs:
         working-directory: packages/echo_inspector_native
       - run: flutter test --no-pub
         working-directory: example
+      - name: Check the DevTools extension
+        if: matrix.flutter == 'stable'
+        working-directory: tool/devtools_extension
+        run: |
+          flutter pub get
+          flutter analyze --no-pub --no-fatal-infos
+          flutter test --no-pub
 
   release:
     name: Validate ${{ matrix.package }}

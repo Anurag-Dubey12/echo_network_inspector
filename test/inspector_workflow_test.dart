@@ -51,7 +51,9 @@ void main() {
 
     await tester.pageBack();
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Mock responses (1 active)'));
+    await tester.tap(find.byTooltip('Simulate (1 active)'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.byTooltip('Remove mock'), 200);
     await tester.pumpAndSettle();
     await tester.tap(find.byType(Switch));
     await tester.pumpAndSettle();

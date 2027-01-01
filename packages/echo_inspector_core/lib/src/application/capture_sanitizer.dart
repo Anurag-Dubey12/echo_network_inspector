@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'socket_event_fields.dart';
+import 'xml_preview.dart';
 
 /// Applies capture policy before data reaches the timeline or an export.
 final class CaptureSanitizer {
@@ -201,6 +202,15 @@ final class CaptureSanitizer {
           return incomplete('[Invalid form payload omitted]');
         } on ArgumentError {
           return incomplete('[Invalid form payload omitted]');
+        }
+      }
+      if (mediaType.contains('xml') && !mediaType.contains('xhtml')) {
+        final xml =
+            formatXml(value, isSensitive: _isSensitive, mask: redactedValue);
+        if (xml != null) {
+          return _limited && utf8.encode(xml).length > maxPayloadBytes
+              ? incomplete('[Payload exceeds capture limit]')
+              : xml;
         }
       }
       try {

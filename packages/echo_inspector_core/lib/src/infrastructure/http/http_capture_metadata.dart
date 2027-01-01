@@ -97,6 +97,14 @@ Object? httpRequestPreview(
   return summary(_boundedJson(body, previewLimit));
 }
 
+/// The operation name in a GraphQL preview. Batches join their names.
+String? graphQlOperation(Object? preview) => switch (preview) {
+      {'operationName': final String name} => name,
+      final List<Object?> batch =>
+        batch.map((item) => graphQlOperation(item) ?? '').join(','),
+      _ => null,
+    };
+
 Object? _boundedJson(Object? body, int limit) {
   if (body is Uint8List && (limit == 0 || body.length <= limit)) {
     body = utf8.decode(body, allowMalformed: true);

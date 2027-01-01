@@ -4,6 +4,7 @@ import 'package:echo_inspector_core/echo_inspector_core.dart';
 import 'package:flutter/material.dart';
 
 import '../inspector_theme.dart';
+import '../widgets/endpoint_fields.dart';
 
 /// Opens an editor for a new mock, or for [current] when provided.
 ///
@@ -17,8 +18,7 @@ Future<bool> openMockEditor(
 }) async =>
     await Navigator.of(context).push<bool>(
       MaterialPageRoute(
-        builder: (_) => Theme(
-          data: inspectorTheme(),
+        builder: (_) => InspectorTheme(
           child: MockEditorPage(
             mocks: mocks,
             current: current,
@@ -49,16 +49,6 @@ class MockEditorPage extends StatefulWidget {
 }
 
 class _MockEditorPageState extends State<MockEditorPage> {
-  static const _methods = [
-    'GET',
-    'POST',
-    'PUT',
-    'PATCH',
-    'DELETE',
-    'HEAD',
-    'OPTIONS',
-  ];
-
   final _form = GlobalKey<FormState>();
   late final EchoMock? _initial = widget.current ?? widget.draft;
   late final _url = TextEditingController(text: _initial?.url);
@@ -103,35 +93,15 @@ class _MockEditorPageState extends State<MockEditorPage> {
                     Text(notice),
                     const SizedBox(height: 16),
                   ],
-                  TextFormField(
-                    controller: _url,
-                    autocorrect: false,
-                    keyboardType: TextInputType.url,
-                    decoration: const InputDecoration(
-                      labelText: 'URL',
-                      hintText: '/orders/*',
-                      helperText:
-                          'Use * as a wildcard. Start with / to match every host.',
-                      helperMaxLines: 2,
-                    ),
-                    validator: (value) => (value?.trim() ?? '').isEmpty
-                        ? 'Enter a path or URL'
-                        : null,
+                  EndpointFields(
+                    url: _url,
+                    method: _method,
+                    onMethodChanged: (value) => setState(() => _method = value),
                   ),
-                  const SizedBox(height: 16),
-                  DropdownButton<String?>(
-                    value: _method,
-                    isExpanded: true,
-                    items: [
-                      const DropdownMenuItem(child: Text('Any method')),
-                      for (final method in {
-                        ..._methods,
-                        if (_method case final custom?) custom,
-                      })
-                        DropdownMenuItem(value: method, child: Text(method)),
-                    ],
-                    onChanged: (value) => setState(() => _method = value),
-                  ),
+                  if (_initial?.operation case final name?) ...[
+                    const SizedBox(height: 16),
+                    Text('GraphQL operation: $name'),
+                  ],
                   const SizedBox(height: 16),
                   Wrap(
                     spacing: 8,
@@ -244,43 +214,39 @@ class _MockEditorPageState extends State<MockEditorPage> {
     final initial = _initial;
     // Keep binary bodies intact when only another field changed.
     final unchangedBody = initial != null && initial.bodyText == _body.text;
-    final EchoMock mock;
-    try {
-      mock = switch (_outcome) {
-        EchoMockOutcome.response => EchoMock(
-            url: url,
-            method: _method,
-            statusCode: int.parse(_status.text.trim()),
-            headers: initial?.headers ??
-                // Broken JSON is still served as JSON so clients try to parse it.
-                {
-                  if (_looksBroken(_body.text))
-                    'content-type': 'application/json',
-                },
-            body: unchangedBody
-                ? (initial.bodyBytes.isEmpty ? null : initial.bodyBytes)
-                : _body.text,
-            delay: delay,
-            enabled: enabled,
-          ),
-        EchoMockOutcome.connectionError => EchoMock.connectionError(
-            url: url,
-            method: _method,
-            delay: delay,
-            enabled: enabled,
-          ),
-        EchoMockOutcome.latency => EchoMock.latency(
-            url: url,
-            method: _method,
-            delay: delay,
-            enabled: enabled,
-          ),
-      };
-    } on ArgumentError {
-      ScaffoldMessenger.maybeOf(context)
-          ?.showSnackBar(const SnackBar(content: Text('Check the mock URL')));
-      return;
-    }
+    final mock = switch (_outcome) {
+      EchoMockOutcome.response => EchoMock(
+          url: url,
+          method: _method,
+          operation: initial?.operation,
+          statusCode: int.parse(_status.text.trim()),
+          headers: initial?.headers ??
+              // Broken JSON is still served as JSON so clients try to parse it.
+              {
+                if (_looksBroken(_body.text))
+                  'content-type': 'application/json',
+              },
+          body: unchangedBody
+              ? (initial.bodyBytes.isEmpty ? null : initial.bodyBytes)
+              : _body.text,
+          delay: delay,
+          enabled: enabled,
+        ),
+      EchoMockOutcome.connectionError => EchoMock.connectionError(
+          url: url,
+          method: _method,
+          operation: initial?.operation,
+          delay: delay,
+          enabled: enabled,
+        ),
+      EchoMockOutcome.latency => EchoMock.latency(
+          url: url,
+          method: _method,
+          operation: initial?.operation,
+          delay: delay,
+          enabled: enabled,
+        ),
+    };
     if (widget.current case final current?) {
       widget.mocks.replace(current, mock);
     } else {

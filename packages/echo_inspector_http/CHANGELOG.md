@@ -1,6 +1,7 @@
 ## 0.3.1
 
 - Apply ECHO mock responses, connection errors, and delays.
+- Hold calls at ECHO breakpoints and apply edits to the request or response.
 
 ## 0.3.0
 

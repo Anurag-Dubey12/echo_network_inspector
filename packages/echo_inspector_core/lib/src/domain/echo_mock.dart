@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'endpoint_pattern.dart';
 import 'enums/echo_mock_outcome.dart';
 
 /// Replaces or delays matching Dart HTTP calls while capture is active.
@@ -15,6 +16,7 @@ final class EchoMock {
   EchoMock({
     required String url,
     String? method,
+    String? operation,
     int statusCode = 200,
     Map<String, String> headers = const {},
     Object? body,
@@ -23,6 +25,7 @@ final class EchoMock {
   }) : this._(
           url: url,
           method: method,
+          operation: operation,
           outcome: EchoMockOutcome.response,
           statusCode: statusCode,
           headers: _withContentType(headers, body),
@@ -35,11 +38,13 @@ final class EchoMock {
   EchoMock.connectionError({
     required String url,
     String? method,
+    String? operation,
     Duration delay = Duration.zero,
     bool enabled = true,
   }) : this._(
           url: url,
           method: method,
+          operation: operation,
           outcome: EchoMockOutcome.connectionError,
           delay: delay,
           enabled: enabled,
@@ -49,29 +54,31 @@ final class EchoMock {
   EchoMock.latency({
     required String url,
     String? method,
+    String? operation,
     required Duration delay,
     bool enabled = true,
   }) : this._(
           url: url,
           method: method,
+          operation: operation,
           outcome: EchoMockOutcome.latency,
           delay: delay,
           enabled: enabled,
         );
 
   EchoMock._({
-    required this.url,
+    required String url,
     required String? method,
+    required this.operation,
     required this.outcome,
     this.statusCode = 200,
     Map<String, String> headers = const {},
     Uint8List? bodyBytes,
     required this.delay,
     required this.enabled,
-  })  : method = method?.toUpperCase(),
+  })  : _endpoint = EndpointPattern(url, method),
         headers = Map.unmodifiable(headers),
-        bodyBytes = bodyBytes ?? Uint8List(0),
-        _pattern = _compile(url) {
+        bodyBytes = bodyBytes ?? Uint8List(0) {
     if (statusCode < 100 || statusCode > 599) {
       throw ArgumentError.value(statusCode, 'statusCode');
     }
@@ -82,36 +89,33 @@ final class EchoMock {
   ///
   /// `*` matches any text. A leading slash matches the path on every host, and
   /// a host without a path matches all its paths. Scheme and query are ignored.
-  final String url;
+  String get url => _endpoint.url;
 
   /// The HTTP method to match, or null for every method.
-  final String? method;
+  String? get method => _endpoint.method;
+
+  /// The GraphQL operation name to match, or null for every operation.
+  final String? operation;
   final EchoMockOutcome outcome;
   final int statusCode;
   final Map<String, String> headers;
   final Uint8List bodyBytes;
   final Duration delay;
   final bool enabled;
-  final RegExp _pattern;
+  final EndpointPattern _endpoint;
 
   /// The response body as text, for editing and JSON decoding.
   String get bodyText => utf8.decode(bodyBytes, allowMalformed: true);
 
-  bool matches(String method, Uri uri) {
-    if (!enabled) return false;
-    if (this.method case final expected?
-        when expected != method.toUpperCase()) {
-      return false;
-    }
-    final path = uri.path.isEmpty ? '/' : uri.path;
-    return _pattern.hasMatch(
-      url.trimLeft().startsWith('/') ? path : '${uri.authorityOnly}$path',
-    );
-  }
+  bool matches(String method, Uri uri, {String? operation}) =>
+      enabled &&
+      (this.operation == null || this.operation == operation) &&
+      _endpoint.matches(method, uri);
 
   EchoMock withEnabled(bool enabled) => EchoMock._(
         url: url,
         method: method,
+        operation: operation,
         outcome: outcome,
         statusCode: statusCode,
         headers: headers,
@@ -119,25 +123,6 @@ final class EchoMock {
         delay: delay,
         enabled: enabled,
       );
-
-  static RegExp _compile(String url) {
-    var target = url
-        .trim()
-        .replaceFirst(
-            RegExp(r'^[a-z][a-z0-9+.-]*://', caseSensitive: false), '')
-        .split(RegExp('[?#]'))
-        .first;
-    if (target.isEmpty) throw ArgumentError.value(url, 'url');
-    final slash = target.indexOf('/');
-    if (slash < 0) {
-      target = '${target.toLowerCase()}/*';
-    } else {
-      // Hosts are case-insensitive. Paths are not.
-      target =
-          target.substring(0, slash).toLowerCase() + target.substring(slash);
-    }
-    return RegExp('^${target.split('*').map(RegExp.escape).join('.*')}\$');
-  }
 
   static Uint8List _encodeBody(Object? body) => switch (body) {
         null => Uint8List(0),
@@ -170,9 +155,4 @@ final class EchoMock {
       return false;
     }
   }
-}
-
-extension on Uri {
-  /// Host and explicit port, without credentials.
-  String get authorityOnly => hasPort ? '$host:$port' : host;
 }

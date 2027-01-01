@@ -30,14 +30,14 @@ class _ComparisonChangeRowState extends State<ComparisonChangeRow> {
       sign: '−',
       label: 'Before',
       value: change.before,
-      color: inspectorFailure,
+      color: inspectorFailure(context),
       preview: previewBefore && !_expanded,
     );
     final after = ComparisonDelta(
       sign: '+',
       label: 'After',
       value: change.after,
-      color: inspectorSuccess,
+      color: inspectorSuccess(context),
       preview: previewAfter && !_expanded,
     );
 

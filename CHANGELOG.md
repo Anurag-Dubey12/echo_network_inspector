@@ -1,6 +1,12 @@
 ## 0.7.0
 
 - Mock Dio and package:http calls with a response, a connection error, or extra delay. Open a captured call and choose **Mock this call**, or add an `EchoMock` in code.
+- Use a saved capture as a server, so the app runs on its responses without a backend.
+- Simulate offline, slow, and unstable networks with one tap.
+- Pause matching calls to edit or fail the request or response.
+- View traffic on the desktop in the new Flutter DevTools tab.
+- Turn the floating counter red after a failure and show when a call is paused.
+- Choose a light, dark, or system theme, and preview images and formatted XML.
 - Show app logs and uncaught errors beside traffic with `inspector.log` or `EchoInspector(captureLogs: true)`.
 - Search captured headers and bodies. Add `body:`, `header:`, `duration:`, and `is:mocked` filters, and exclude matches with `-`.
 - Filter errors, pending and slow calls, GraphQL, sockets, WebViews, and mocks with one tap.

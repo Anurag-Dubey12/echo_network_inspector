@@ -36,8 +36,8 @@ class FlowRequestRow extends StatelessWidget {
                           style: TextStyle(color: theme.colorScheme.primary)),
                     if (row.removed) const Text('Removed'),
                     if (row.failed)
-                      const Text('Failed',
-                          style: TextStyle(color: inspectorFailure)),
+                      Text('Failed',
+                          style: TextStyle(color: inspectorFailure(context))),
                     if (row.slower && delta != null)
                       Text(
                         'Slower · +${delta.inMilliseconds == 0 ? '${delta.inMicroseconds} µs' : durationLabel(delta)}',

@@ -1,11 +1,56 @@
+import 'dart:math';
+
 import 'package:flutter/foundation.dart' show ChangeNotifier;
 
 import '../domain/echo_mock.dart';
+import '../domain/enums/echo_network_preset.dart';
+import 'echo_capture_server.dart';
 
-/// The editable mock list for one inspector. Rules last for the app session.
+/// Simulated responses and network conditions for one inspector.
+///
+/// A matching rule answers first, then the capture server, then the network
+/// preset. Everything resets when the app restarts.
 class EchoMocks extends ChangeNotifier {
   final _rules = <EchoMock>[];
   bool _disposed = false;
+  final _random = Random();
+  EchoNetworkPreset _network = EchoNetworkPreset.normal;
+  EchoCaptureServer? _server;
+  bool _allowUnmatched = false;
+
+  static final _offline = EchoMock.connectionError(url: '*');
+  static final _slow =
+      EchoMock.latency(url: '*', delay: const Duration(seconds: 2));
+
+  /// Simulated conditions for calls that no rule or saved response answers.
+  EchoNetworkPreset get network => _network;
+  set network(EchoNetworkPreset value) {
+    if (_disposed || value == _network) return;
+    _network = value;
+    notifyListeners();
+  }
+
+  /// The capture answering calls, if any.
+  EchoCaptureServer? get server => _server;
+
+  /// Whether calls missing from the capture may reach the real server.
+  bool get allowsUnmatched => _allowUnmatched;
+
+  /// Answers calls from [server], or stops with null.
+  ///
+  /// Calls missing from the capture fail unless [allowUnmatched] is true.
+  void serve(EchoCaptureServer? server, {bool allowUnmatched = false}) {
+    if (_disposed) return;
+    _server = server;
+    _allowUnmatched = allowUnmatched;
+    notifyListeners();
+  }
+
+  /// Whether any simulation can change a call.
+  bool get isActive =>
+      activeCount > 0 ||
+      _server != null ||
+      _network != EchoNetworkPreset.normal;
 
   /// Rules in priority order. The most recently added match wins.
   List<EchoMock> get rules => List.unmodifiable(_rules);
@@ -36,17 +81,36 @@ class EchoMocks extends ChangeNotifier {
     notifyListeners();
   }
 
-  EchoMock? match(String method, Uri uri) {
+  /// Resolves one call. Call once per request, since saved responses advance.
+  EchoMock? resolve(String method, Uri uri, {String? operation}) {
     for (final rule in _rules) {
-      if (rule.matches(method, uri)) return rule;
+      if (rule.matches(method, uri, operation: operation)) return rule;
     }
-    return null;
+    if (_server case final server?) {
+      final saved = server.next(method, uri, operation: operation);
+      if (saved != null) return saved;
+      if (!_allowUnmatched) return _offline;
+    }
+    return switch (_network) {
+      EchoNetworkPreset.normal => null,
+      EchoNetworkPreset.offline => _offline,
+      EchoNetworkPreset.slow => _slow,
+      EchoNetworkPreset.unstable => _unstable(),
+    };
+  }
+
+  EchoMock _unstable() {
+    final delay = Duration(milliseconds: 200 + _random.nextInt(1800));
+    return _random.nextInt(3) == 0
+        ? EchoMock.connectionError(url: '*', delay: delay)
+        : EchoMock.latency(url: '*', delay: delay);
   }
 
   @override
   void dispose() {
     _disposed = true;
     _rules.clear();
+    _server = null;
     super.dispose();
   }
 }
