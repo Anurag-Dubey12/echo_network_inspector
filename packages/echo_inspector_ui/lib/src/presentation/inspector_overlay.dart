@@ -7,6 +7,7 @@ import 'dialogs/clear_traffic_dialog.dart';
 import 'enums/inspector_panel.dart';
 import 'enums/launcher_action.dart';
 import 'inspector_workspace.dart';
+import 'models/unseen_failures.dart';
 import 'widgets/inspector_launcher.dart';
 import 'widgets/launcher_actions.dart';
 
@@ -68,6 +69,8 @@ class _EchoInspectorOverlayState extends State<EchoInspectorOverlay> {
     unawaited(route.completed.whenComplete(selectedPanel.dispose));
     await popped;
     if (identical(_inspectorRoute, route)) _inspectorRoute = null;
+    UnseenFailures.of(inspector).markSeen(inspector);
+    if (mounted) setState(() {});
   }
 
   Future<void> _showActions(Alignment alignment) async {
@@ -129,7 +132,10 @@ class _EchoInspectorOverlayState extends State<EchoInspectorOverlay> {
             child: SafeArea(
               minimum: const EdgeInsets.all(16),
               child: ListenableBuilder(
-                listenable: widget.inspector,
+                listenable: Listenable.merge([
+                  widget.inspector,
+                  widget.inspector.breakpoints,
+                ]),
                 builder: (context, _) {
                   final inspector = widget.inspector;
                   if (!inspector.showOverlayBubble ||
@@ -138,7 +144,16 @@ class _EchoInspectorOverlayState extends State<EchoInspectorOverlay> {
                     return const SizedBox.shrink();
                   }
                   final total = inspector.entryCount;
-                  if (total == 0 && !widget.showWhenEmpty) {
+                  final paused = inspector.breakpoints.paused.length;
+                  final failures = UnseenFailures.of(inspector);
+                  if (_inspectorRoute?.isActive ?? false) {
+                    failures.markSeen(inspector);
+                  }
+                  final hasFailure = failures.check(inspector);
+                  if (total == 0 &&
+                      paused == 0 &&
+                      !hasFailure &&
+                      !widget.showWhenEmpty) {
                     return const SizedBox.shrink();
                   }
                   return LayoutBuilder(
@@ -162,6 +177,8 @@ class _EchoInspectorOverlayState extends State<EchoInspectorOverlay> {
                             },
                             child: InspectorLauncher(
                               total: total,
+                              hasFailure: hasFailure,
+                              paused: paused,
                               onTap: _open,
                               onLongPress: () =>
                                   _showActions(_dragPosition ?? position),

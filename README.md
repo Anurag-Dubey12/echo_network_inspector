@@ -227,7 +227,7 @@ ECHO masks bearer tokens and values written as `key: value` or `key=value` with 
 
 ## Mock an HTTP response
 
-Test empty states, expired sessions, and slow networks without changing the server. Open a captured Dio or `package:http` call, tap **Mock this call**, edit the response, and save. The next matching call receives it. Use the **Mock responses** button in Traffic to switch rules on and off.
+Test empty states, expired sessions, and slow networks without changing the server. Open a captured Dio or `package:http` call, tap **Mock this call**, edit the response, and save. The next matching call receives it. Use the **Simulate** button in Traffic to switch rules on and off.
 
 Rules can also be added in code:
 
@@ -241,7 +241,44 @@ inspector.mocks
 
 `*` is a wildcard. Start with `/` to match a path on every host. Scheme and query are ignored, and the newest matching rule wins. Mocked calls show `[MOCK]` in Traffic and stay marked in exports.
 
-Mocks work only while capture is active, so they are off in release builds by default. They last until the app restarts. WebView, WebSocket, and native traffic is not mocked. A mock matches by URL, so on a GraphQL endpoint it answers every operation. In Dio, a mocked response skips request interceptors added after ECHO.
+Mocks work only while capture is active, so they are off in release builds by default. They last until the app restarts. WebView, WebSocket, and native traffic is not mocked. On a GraphQL endpoint, a mock made from a captured call answers only that named operation. Pass `operation: 'Orders'` to do the same in code. In Dio, a mocked response skips request interceptors added after ECHO.
+
+## Simulate the network or a whole server
+
+Open **Simulate** from Traffic. These tools apply to Dio and `package:http` calls until the app restarts.
+
+**Network:** choose **Offline**, **Slow** (two extra seconds per call), or **Unstable** (varying delays, and about one call in three fails). Mocks still answer first.
+
+**Saved capture as server:** choose an ECHO JSON file, or open one and tap **Use as server**. The app then receives the saved responses without a backend. Repeated calls get their responses in the order they were captured, and the last one keeps repeating. Calls missing from the capture fail unless you allow them to reach the real server.
+
+```dart
+import 'package:echo_inspector_core/diagnostics.dart';
+
+inspector.mocks.network = EchoNetworkPreset.offline;
+inspector.mocks.serve(EchoCaptureServer(decodeEchoTrace(json)));
+```
+
+Calls match on method, host, path, query, and GraphQL operation name. Capture files hold redacted data, so a served sign-in response contains `[REDACTED]` in place of its token. Add a mock for calls that need a real-looking value. Streams, images, and incomplete bodies are not served.
+
+## Pause and edit a call
+
+Open a captured call and tap **Pause next time**, or add a breakpoint in **Simulate**. The next matching call waits, and the floating counter shows a pause symbol. Tap it to edit the headers, body, or status, then continue or fail the call.
+
+```dart
+inspector.breakpoints.add(
+  EchoBreakpoint(url: '/orders', method: 'POST', onResponse: true),
+);
+```
+
+A paused call continues unchanged after five minutes. Set `inspector.breakpoints.timeout` to change that. Client timeouts set outside ECHO, such as `Future.timeout`, keep running while a call waits. With `showSensitiveValues: false`, sensitive headers are masked and bodies that contain sensitive fields cannot be edited. Streams and binary bodies are never editable, and a paused `package:http` response is read fully before the app receives it.
+
+## Inspect from Flutter DevTools
+
+Run a native debug build that uses `EchoInspector`, open DevTools, and enable the **echo_inspector_ui** tab. It shows the same traffic on your desktop with search, details, and comparison. If you create `EchoNetworkInspector` yourself, call `attachEchoInspectorVmService(inspector)` from `package:echo_inspector_core/diagnostics.dart`. DevTools receives redacted data, and the tab is not available for apps running on the web.
+
+## Choose a theme
+
+ECHO is dark by default. Pass `themeMode: ThemeMode.light` or `ThemeMode.system` to `EchoInspector`, or set `echoInspectorThemeMode.value` at any time.
 
 ## Persist history on the device
 

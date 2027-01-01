@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart'
     show ChangeNotifier, kDebugMode, kIsWeb;
@@ -7,6 +8,7 @@ import '../domain/echo_history_store.dart';
 import '../domain/echo_mock.dart';
 import '../domain/echo_replay_request.dart';
 import '../domain/enums/echo_log_level.dart';
+import '../domain/enums/echo_pause_stage.dart';
 import '../domain/enums/network_phase.dart';
 import '../domain/enums/network_platform.dart';
 import '../domain/enums/network_protocol.dart';
@@ -18,6 +20,7 @@ import 'app_log_capture.dart';
 import 'capture_history_writer.dart';
 import 'capture_sanitizer.dart';
 import 'capture_timeline.dart';
+import 'echo_breakpoints.dart';
 import 'echo_mocks.dart';
 import 'graphql_outcome_classifier.dart';
 import 'replay_preview.dart';
@@ -104,6 +107,7 @@ class EchoNetworkInspector extends ChangeNotifier {
   late final CaptureSanitizer? _displaySanitizer;
   var _displayPreviews =
       Expando<({Map<String, String>? headers, String? payload})>();
+  var _images = Expando<Uint8List>();
   final Object _traceKey = Object();
   int _sequence = 0;
   bool _disposed = false;
@@ -115,11 +119,55 @@ class EchoNetworkInspector extends ChangeNotifier {
   final EchoMocks mocks = EchoMocks();
 
   /// The rule an HTTP adapter should apply. Null whenever capture is inactive.
-  EchoMock? mockFor(String method, Uri uri) =>
-      isCapturing ? mocks.match(method, uri) : null;
+  ///
+  /// Call once per request, because a capture server advances on each call.
+  EchoMock? mockFor(String method, Uri uri, {String? operation}) =>
+      isCapturing ? mocks.resolve(method, uri, operation: operation) : null;
+
+  /// Breakpoints that hold calls for editing.
+  final EchoBreakpoints breakpoints = EchoBreakpoints();
+
+  bool shouldPause(EchoPauseStage stage, String method, Uri uri) =>
+      isCapturing && breakpoints.matches(stage, method, uri);
+
+  /// Holds a call for an HTTP adapter and returns the user's decision.
+  ///
+  /// The editor shows real values when [showSensitiveValues] is on. Otherwise
+  /// sensitive headers are masked and a body that contains them is read-only.
+  Future<EchoPauseDecision> pauseCall({
+    required EchoPauseStage stage,
+    required String method,
+    required Uri uri,
+    required Map<String, String> headers,
+    String? body,
+    int? statusCode,
+    Future<void>? cancelled,
+  }) {
+    final hidesBody = !showSensitiveValues &&
+        body != null &&
+        (_sanitizer
+                .payload(body, 'application/json', onIncomplete: () {})
+                ?.contains(CaptureSanitizer.redactedValue) ??
+            false);
+    return breakpoints.hold(
+      stage: stage,
+      method: method,
+      url: _sanitizer.url(uri),
+      headers: showSensitiveValues ? headers : _sanitizer.headers(headers),
+      body: hidesBody ? null : body,
+      statusCode: statusCode,
+      cancelled: cancelled,
+    );
+  }
 
   /// A snapshot of the capture history, ordered from oldest to newest.
   List<NetworkEvent> get events => _timeline.events;
+
+  /// An image body kept for live viewing only. It never enters exports.
+  Uint8List? imageForDisplay(NetworkEvent event) => _images[event];
+
+  /// Whether [event] came from saved history instead of this session.
+  bool isRestored(NetworkEvent event) => event.id <= _restoredThrough;
 
   /// Retained traffic rows. An HTTP request and its result count once, and
   /// application logs are not included.
@@ -426,7 +474,27 @@ class EchoNetworkInspector extends ChangeNotifier {
         retainedSize += displayPayload?.length ?? 0;
       }
     }
+    if (_imageBytes(payload, contentType) case final image?) {
+      _images[event] = image;
+      retainedSize += image.length;
+    }
     _append(event, retainedSize);
+  }
+
+  static const _maxImageBytes = 5 * 1024 * 1024;
+
+  Uint8List? _imageBytes(Object? payload, String? contentType) {
+    if (!capturePayloads ||
+        payload is! Uint8List ||
+        payload.isEmpty ||
+        payload.length > _maxImageBytes ||
+        maxPayloadBytes > 0 && payload.length > maxPayloadBytes) {
+      return null;
+    }
+    final type = contentType?.trimLeft().toLowerCase() ?? '';
+    return type.startsWith('image/') && !type.startsWith('image/svg')
+        ? payload
+        : null;
   }
 
   /// Removes all captured entries and their stored session associations.
@@ -434,6 +502,7 @@ class EchoNetworkInspector extends ChangeNotifier {
     if (_disposed) return;
     _sequence++; // Invalidate a history read that started before this clear.
     _displayPreviews = Expando();
+    _images = Expando();
     if (_timeline.clear()) _scheduleNotification();
     _history?.saveLater(const []);
   }
@@ -454,8 +523,10 @@ class EchoNetworkInspector extends ChangeNotifier {
     _disposed = true;
     _history?.finish(events);
     _displayPreviews = Expando();
+    _images = Expando();
     _timeline.clear();
     mocks.dispose();
+    breakpoints.dispose();
     super.dispose();
   }
 }

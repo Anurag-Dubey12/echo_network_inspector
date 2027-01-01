@@ -1,7 +1,9 @@
+import 'package:echo_inspector_core/diagnostics.dart';
 import 'package:echo_inspector_core/echo_inspector_core.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 
 import 'inspector_navigation.dart';
+import 'inspector_theme.dart';
 
 /// Captures network traffic and attaches the floating counter to a Flutter app.
 ///
@@ -25,7 +27,10 @@ class EchoInspector extends EchoNetworkInspector {
     GlobalKey<NavigatorState>? navigatorKey,
     bool showWhenEmpty = true,
     bool captureLogs = false,
+    ThemeMode themeMode = ThemeMode.dark,
   }) {
+    echoInspectorThemeMode.value = themeMode;
+    if (isCapturing) attachEchoInspectorVmService(this);
     if (captureLogs) captureAppLogs();
     _navigation = InspectorNavigation(
       inspector: this,
@@ -41,6 +46,7 @@ class EchoInspector extends EchoNetworkInspector {
 
   @override
   void dispose() {
+    detachEchoInspectorVmService(this);
     _navigation.dispose();
     super.dispose();
   }

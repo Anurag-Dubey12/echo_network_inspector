@@ -13,9 +13,11 @@ import '../widgets/entry_details/entry_details_heading.dart';
 import '../widgets/entry_details/entry_details_scroll.dart';
 import '../widgets/entry_details/no_body_preview.dart';
 import '../widgets/entry_tile.dart';
+import '../widgets/image_preview.dart';
 import '../widgets/payload_browser.dart';
 import '../widgets/replay_call_button.dart';
 import '../widgets/share_capture_button.dart';
+import 'breakpoint_editor_page.dart';
 import 'mock_editor_page.dart';
 
 class EntryDetailsPage extends StatelessWidget {
@@ -129,12 +131,18 @@ class EntryDetailsPage extends StatelessWidget {
             ),
           if (liveInspector != null &&
               liveInspector.isCapturing &&
-              canMock(entry))
+              canMock(entry)) ...[
             TextButton.icon(
               onPressed: () => _mock(context, liveInspector),
               icon: const Icon(Icons.theater_comedy_outlined, size: 18),
               label: const Text('Mock this call'),
             ),
+            TextButton.icon(
+              onPressed: () => _addBreakpoint(context, liveInspector),
+              icon: const Icon(Icons.pause_circle_outline, size: 18),
+              label: const Text('Pause next time'),
+            ),
+          ],
           if (entry.trace != null)
             TextButton.icon(
               onPressed: () => Navigator.pop(context, TimelineSelection.flow),
@@ -201,11 +209,15 @@ class EntryDetailsPage extends StatelessWidget {
   }
 
   Widget _httpCapturePanel(BuildContext context, NetworkEvent? event) {
-    final hasBody = _hasBody(event);
+    final image = event == null ? null : inspector?.imageForDisplay(event);
+    final hasBody = image == null && _hasBody(event);
     return EntryDetailsScroll(
       children: [
         ..._captureFields(context, event),
-        if (hasBody)
+        if (image != null) ...[
+          const EntryDetailsHeading('Image preview'),
+          ImagePreview(bytes: image),
+        ] else if (hasBody)
           const EntryDetailsHeading('Body preview')
         else
           const NoBodyPreview(),
@@ -235,6 +247,23 @@ class EntryDetailsPage extends StatelessWidget {
     );
     if (saved && context.mounted) {
       _notify(context, 'Mock active for matching calls');
+    }
+  }
+
+  Future<void> _addBreakpoint(
+    BuildContext context,
+    EchoNetworkInspector inspector,
+  ) async {
+    final saved = await openBreakpointEditor(
+      context,
+      inspector.breakpoints,
+      draft: EchoBreakpoint(
+        url: entryEndpoint(entry),
+        method: entry.event.label,
+      ),
+    );
+    if (saved && context.mounted) {
+      _notify(context, 'The next matching call will pause');
     }
   }
 

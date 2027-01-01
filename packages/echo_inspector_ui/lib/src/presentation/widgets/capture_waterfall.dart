@@ -82,7 +82,7 @@ class CaptureWaterfall extends StatelessWidget {
                             return Container(
                               height: 16,
                               decoration: BoxDecoration(
-                                color: inspectorSurfaceHigh,
+                                color: inspectorSurfaceHigh(context),
                                 borderRadius: BorderRadius.circular(8),
                               ),
                               child: Stack(

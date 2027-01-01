@@ -27,40 +27,126 @@ class InspectorDioInterceptor extends Interceptor {
 
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
-    final mock = inspector.mockFor(options.method, options.uri);
-    if (inspector.isCapturing) {
-      final session = inspector.beginCaptureSession();
-      final uri = options.uri;
-      final (protocol, payload) = _requestCapture(options, uri);
-      final captureUri = httpCaptureUri(uri, protocol);
-      _requests[options] = (
-        session: session.id,
-        trace: session.trace,
-        stopwatch: Stopwatch()..start(),
-        protocol: protocol,
-        uri: captureUri,
-        mocked: mock != null,
-      );
-      inspector.record(
-        session: session.id,
-        trace: session.trace,
-        source: NetworkSource.http,
-        phase: NetworkPhase.request,
-        label: options.method,
-        client: 'Dio',
-        bodyBytes: options.data == null ? 0 : null,
-        uri: captureUri,
-        headers: options.headers,
-        protocol: protocol,
-        payload: payload,
-        contentType: options.contentType,
-        mocked: mock != null,
-      );
+    if (inspector.shouldPause(
+        EchoPauseStage.request, options.method, options.uri)) {
+      unawaited(_pauseRequest(options, handler));
+    } else {
+      _start(options, handler);
     }
+  }
+
+  void _start(
+    RequestOptions options,
+    RequestInterceptorHandler handler, {
+    bool edited = false,
+    EchoMock? replacement,
+  }) {
+    if (!inspector.isCapturing) {
+      handler.next(options);
+      return;
+    }
+    final session = inspector.beginCaptureSession();
+    final uri = options.uri;
+    final (protocol, payload) = _requestCapture(options, uri);
+    final mock = replacement ??
+        inspector.mockFor(
+          options.method,
+          uri,
+          operation: protocol == NetworkProtocol.graphQl
+              ? graphQlOperation(payload)
+              : null,
+        );
+    final captureUri = httpCaptureUri(uri, protocol);
+    final mocked = edited || mock != null;
+    _requests[options] = (
+      session: session.id,
+      trace: session.trace,
+      stopwatch: Stopwatch()..start(),
+      protocol: protocol,
+      uri: captureUri,
+      mocked: mocked,
+    );
+    inspector.record(
+      session: session.id,
+      trace: session.trace,
+      source: NetworkSource.http,
+      phase: NetworkPhase.request,
+      label: options.method,
+      client: 'Dio',
+      bodyBytes: options.data == null ? 0 : null,
+      uri: captureUri,
+      headers: options.headers,
+      protocol: protocol,
+      payload: payload,
+      contentType: options.contentType,
+      mocked: mocked,
+    );
     if (mock == null) {
       handler.next(options);
     } else {
       unawaited(_applyMock(mock, options, handler));
+    }
+  }
+
+  Future<void> _pauseRequest(
+    RequestOptions options,
+    RequestInterceptorHandler handler,
+  ) async {
+    final data = options.data;
+    final decision = await inspector.pauseCall(
+      stage: EchoPauseStage.request,
+      method: options.method,
+      uri: options.uri,
+      headers: {
+        for (final header in options.headers.entries)
+          header.key: '${header.value}',
+      },
+      body: _editableText(data),
+      cancelled: options.cancelToken?.whenCancel,
+    );
+    // Dio has already failed a call that was cancelled while it waited.
+    if (options.cancelToken?.isCancelled ?? false) return;
+    for (final MapEntry(:key, :value) in decision.headers.entries) {
+      if (value == null) {
+        options.headers.remove(key);
+      } else {
+        options.headers[key] = value;
+      }
+    }
+    if (decision.body case final body?) {
+      options.data = data is String ? body : _decodeEdited(body);
+      options.headers.remove(Headers.contentLengthHeader);
+    }
+    _start(
+      options,
+      handler,
+      edited: decision.edited,
+      replacement: decision.fail ? EchoMock.connectionError(url: '*') : null,
+    );
+  }
+
+  /// Text a person can edit, or null for streams, forms, and binary data.
+  static String? _editableText(Object? data) {
+    if (data == null) return '';
+    if (data is String) return data;
+    if (data is List<int>) {
+      return null;
+    }
+    if (data is! Map && data is! List) return null;
+    try {
+      return const JsonEncoder.withIndent('  ').convert(data);
+    } on JsonUnsupportedObjectError {
+      return null;
+    }
+  }
+
+  // Invalid JSON goes through as text, which is a useful test in itself.
+  static Object? _decodeEdited(String body) {
+    if (body.trim().isEmpty) return null;
+    try {
+      return jsonDecode(body);
+    } on FormatException {
+      return body;
     }
   }
 
@@ -153,19 +239,119 @@ class InspectorDioInterceptor extends Interceptor {
     Response<dynamic> response,
     ResponseInterceptorHandler handler,
   ) {
+    if (_shouldPauseResponse(response)) {
+      unawaited(_pauseResponse(
+        response,
+        null,
+        succeed: handler.next,
+        fail: (error) => handler.reject(error, true),
+      ));
+      return;
+    }
     _recordResult(response.requestOptions, response: response);
     handler.next(response);
   }
 
   @override
   void onError(DioException err, ErrorInterceptorHandler handler) {
+    final response = err.response;
+    if (err.type == DioExceptionType.badResponse &&
+        response != null &&
+        _shouldPauseResponse(response)) {
+      unawaited(_pauseResponse(
+        response,
+        err,
+        succeed: handler.resolve,
+        fail: handler.next,
+      ));
+      return;
+    }
     _recordResult(
       err.requestOptions,
-      response: err.response,
+      response: response,
       error: err.type.name,
       cancelled: err.type == DioExceptionType.cancel,
     );
     handler.next(err);
+  }
+
+  bool _shouldPauseResponse(Response<dynamic> response) =>
+      _requests[response.requestOptions] != null &&
+      response.data is! ResponseBody &&
+      inspector.shouldPause(
+        EchoPauseStage.response,
+        response.requestOptions.method,
+        response.requestOptions.uri,
+      );
+
+  Future<void> _pauseResponse(
+    Response<dynamic> response,
+    DioException? original, {
+    required void Function(Response<dynamic>) succeed,
+    required void Function(DioException) fail,
+  }) async {
+    final options = response.requestOptions;
+    final request = _requests[options]!;
+    // The wait belongs to the person, so keep it out of the call's timing.
+    request.stopwatch.stop();
+    final data = response.data;
+    final decision = await inspector.pauseCall(
+      stage: EchoPauseStage.response,
+      method: options.method,
+      uri: options.uri,
+      headers: {
+        for (final header in response.headers.map.entries)
+          header.key: header.value.join(', '),
+      },
+      body: _editableText(data),
+      statusCode: response.statusCode,
+      cancelled: options.cancelToken?.whenCancel,
+    );
+    request.stopwatch.start();
+    if (options.cancelToken?.isCancelled ?? false) {
+      _recordResult(options, cancelled: true);
+      return;
+    }
+    if (decision.fail) {
+      final error = DioException.connectionError(
+        requestOptions: options,
+        reason: 'Stopped at an ECHO breakpoint.',
+      );
+      _recordResult(options, error: error.type.name, edited: true);
+      fail(error);
+      return;
+    }
+    for (final MapEntry(:key, :value) in decision.headers.entries) {
+      if (value == null) {
+        response.headers.removeAll(key);
+      } else {
+        response.headers.set(key, value);
+      }
+    }
+    if (decision.body case final body?) {
+      response.data = data is String ? body : _decodeEdited(body);
+    }
+    response.statusCode = decision.statusCode ?? response.statusCode;
+    final accepted = decision.statusCode == null
+        ? original == null
+        : options.validateStatus(response.statusCode);
+    _recordResult(
+      options,
+      response: response,
+      error: accepted ? null : DioExceptionType.badResponse.name,
+      edited: decision.edited,
+    );
+    if (accepted) {
+      succeed(response);
+    } else {
+      fail(decision.statusCode == null && original != null
+          ? original
+          : DioException.badResponse(
+              statusCode: response.statusCode!,
+              requestOptions: options,
+              response: response,
+            ));
+    }
   }
 
   (NetworkProtocol?, Object?) _requestCapture(RequestOptions options, Uri uri) {
@@ -216,6 +402,7 @@ class InspectorDioInterceptor extends Interceptor {
     Response<dynamic>? response,
     String? error,
     bool cancelled = false,
+    bool edited = false,
   }) {
     final request = _requests[options];
     if (request == null) return;
@@ -265,7 +452,7 @@ class InspectorDioInterceptor extends Interceptor {
                 ? streamedPayload
                 : data,
         contentType: contentType,
-        mocked: request.mocked,
+        mocked: request.mocked || edited,
       );
     }
 
