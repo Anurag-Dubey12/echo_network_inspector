@@ -9,6 +9,7 @@
 - Show app logs with `EchoInspector(captureLogs: true)` and filter them with one tap.
 - Search headers and bodies, exclude matches with `-`, and filter traffic with one tap.
 - Copy a sanitized cURL command or body from call details.
+- Prepare large shared reports and files without blocking the app.
 - Reuse parsed rows and search results during live traffic.
 
 ## 0.3.1

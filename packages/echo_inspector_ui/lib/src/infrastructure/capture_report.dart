@@ -1,3 +1,4 @@
+import 'package:echo_inspector_core/adapter_support.dart' show runOnEvents;
 import 'package:echo_inspector_core/diagnostics.dart';
 import 'package:echo_inspector_core/echo_inspector_core.dart';
 import 'package:package_info_plus_platform_interface/package_info_data.dart';
@@ -12,11 +13,20 @@ Future<String> buildCaptureReport(List<NetworkEvent> events) async {
   } on Exception {
     // Metadata can be unavailable in a host without the plugin.
   }
-  return formatEchoCaptureReport(
-    events,
-    appName: app?.appName,
-    packageName: app?.packageName,
-    version: app?.version,
-    buildNumber: app?.buildNumber,
-  );
+  return runOnEvents(_formatter(app), events);
+}
+
+/// Binds plain values only, so the work can move to another isolate.
+String Function(List<NetworkEvent>) _formatter(PackageInfoData? app) {
+  final appName = app?.appName;
+  final packageName = app?.packageName;
+  final version = app?.version;
+  final buildNumber = app?.buildNumber;
+  return (events) => formatEchoCaptureReport(
+        events,
+        appName: appName,
+        packageName: packageName,
+        version: version,
+        buildNumber: buildNumber,
+      );
 }

@@ -296,7 +296,7 @@ Future<EchoNetworkInspector> openInspector(File privateFile) async {
 }
 ```
 
-ECHO saves sanitized snapshots and reapplies your current redaction and retention settings when restoring. Pending HTTP calls are excluded from saved history. Clear Traffic also clears the saved snapshot. Call `await inspector.flushHistory()` when you need to confirm a write has completed or handle file errors directly.
+ECHO saves sanitized snapshots and reapplies your current redaction and retention settings when restoring. Pending HTTP calls are excluded from saved history. Clear Traffic also clears the saved snapshot. Saves happen in the background, up to ten seconds apart for very large captures. Call `await inspector.flushHistory()` when you need to confirm a write has completed or handle file errors directly.
 
 ## Native Android and iOS capture
 
