@@ -29,4 +29,6 @@ pubspec.lock
 .dart_tool/
 .flutter-plugins-dependencies
 build/
+# The compiled DevTools extension ships with echo_inspector_ui.
+!packages/echo_inspector_ui/extension/devtools/build/
 coverage/

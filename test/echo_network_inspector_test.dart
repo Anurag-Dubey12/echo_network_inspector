@@ -56,6 +56,7 @@ void main() {
     expect(find.textContaining('x-client: demo', findRichText: true), findsOneWidget);
     expect(find.textContaining('fake-token', findRichText: true), findsOneWidget);
     expect(find.textContaining('"item": "pending"'), findsOneWidget);
+    expect(find.widgetWithText(Tab, 'Tree'), findsNothing);
     await tester.tap(find.text('Response'));
     await tester.pumpAndSettle();
     expect(find.text('No body preview'), findsOneWidget);
@@ -127,7 +128,8 @@ void main() {
     String? sharedPath;
     messenger.setMockMethodCallHandler(temporaryDirectory, (_) async => temp.path);
     messenger.setMockMethodCallHandler(share, (call) async {
-      expect(call.method, 'share');
+      // share_plus 10.0 names the method shareFiles.
+      expect(call.method, anyOf('share', 'shareFiles'));
       sharedPath = (call.arguments['paths'] as List).single as String;
       return 'saved';
     });
@@ -189,9 +191,11 @@ void main() {
     ]);
     expect(shared, contains('[REDACTED]'));
     expect(shared, isNot(contains('fixture-checkout-secret')));
+    await tester.tap(find.byTooltip('Share this flow'));
+    await tester.pumpAndSettle();
 
     await tester.runAsync(() async {
-      await tester.tap(find.byTooltip('Open capture'));
+      await tester.tap(find.text('Open capture'));
       for (var i = 0; i < 100; i++) {
         await tester.pump();
         if (find.text('Imported capture').evaluate().isNotEmpty) return;
@@ -630,8 +634,10 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(home: EchoNetworkInspectorView(inspector: live)),
     );
+    await tester.tap(find.byTooltip('Share capture'));
+    await tester.pumpAndSettle();
     await tester.runAsync(() async {
-      await tester.tap(find.byTooltip('Open capture'));
+      await tester.tap(find.text('Open capture'));
       for (var i = 0; i < 100; i++) {
         await tester.pump();
         if (find.text('Imported capture').evaluate().isNotEmpty) return;
@@ -719,6 +725,8 @@ void main() {
     expect(find.textContaining('Page ready'), findsOneWidget);
     expect(find.textContaining('"orderId": 42'), findsOneWidget);
     expect(find.textContaining('"state": "connected"'), findsOneWidget);
+    expect(find.textContaining('console-secret'), findsOneWidget);
+    expect(find.widgetWithText(Tab, 'Tree'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -891,8 +899,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Headers'), findsOneWidget);
     expect(find.widgetWithText(Tab, 'Headers'), findsNothing);
-    expect(find.widgetWithText(Tab, 'Formatted'), findsOneWidget);
-    expect(find.widgetWithText(Tab, 'Tree'), findsOneWidget);
+    expect(find.widgetWithText(Tab, 'Formatted'), findsNothing);
+    expect(find.widgetWithText(Tab, 'Tree'), findsNothing);
     expect(find.textContaining('"error": "Order not found"'), findsOneWidget);
     await tester.tap(find.text('Error'));
     await tester.pumpAndSettle();
@@ -922,9 +930,7 @@ void main() {
     await tester.tap(find.text('Payload'));
     await tester.pumpAndSettle();
     expect(find.textContaining('order.updated'), findsOneWidget);
-    await tester.tap(find.text('Tree'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Root'), findsOneWidget);
+    expect(find.widgetWithText(Tab, 'Tree'), findsNothing);
     await tester.tap(find.text('Overview'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Compare event'));

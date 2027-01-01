@@ -69,6 +69,20 @@
     return 'Session refreshed';
   });
 
+  document.getElementById('check-session').onclick = () => run('Check session cookie', () =>
+    new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('GET', '/auth/cookie');
+      xhr.timeout = 8000;
+      xhr.onload = () => xhr.status === 200
+        ? resolve('The server accepted the HttpOnly session cookie.')
+        : reject(Error('HTTP ' + xhr.status));
+      xhr.onerror = () => reject(Error('Network error'));
+      xhr.ontimeout = () => reject(Error('Request timed out'));
+      xhr.send();
+    }),
+  );
+
   document.getElementById('expire-session').onclick = () => run('Expired token', async () => {
     await request('/auth/profile', {token: 'demo-expired-token'});
     return 'Unexpected success';

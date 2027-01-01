@@ -5,6 +5,7 @@ import '../domain/enums/network_phase.dart';
 import '../domain/network_event.dart';
 import '../infrastructure/trace_export.dart';
 import '../infrastructure/trace_limits.dart';
+import 'background.dart';
 
 /// Serializes writes and coalesces recurring traffic into one snapshot.
 final class CaptureHistoryWriter {
@@ -12,6 +13,9 @@ final class CaptureHistoryWriter {
 
   final EchoHistoryStore store;
   final void Function(Object, StackTrace)? onError;
+  static const _shortestDelay = Duration(milliseconds: 350);
+  static const _longestDelay = Duration(seconds: 10);
+  Duration _delay = _shortestDelay;
   Timer? _timer;
   List<NetworkEvent>? _pending;
   Future<void>? _worker;
@@ -20,7 +24,7 @@ final class CaptureHistoryWriter {
   void schedule(List<NetworkEvent> Function() read) {
     // Throttle rather than debounce so a busy connection still gets saved.
     _timer ??= Timer(
-      const Duration(milliseconds: 350),
+      _delay,
       () => saveLater(read()),
     );
   }
@@ -52,7 +56,9 @@ final class CaptureHistoryWriter {
         final waiters = _waiters;
         _waiters = [];
         try {
-          await store.write(_encode(events));
+          final stopwatch = Stopwatch()..start();
+          await store.write(await runOnEvents(_encode, events));
+          _delay = _delayAfter(stopwatch.elapsed);
           for (final waiter in waiters) {
             waiter.complete();
           }
@@ -69,9 +75,17 @@ final class CaptureHistoryWriter {
     }
   }
 
+  /// Spends at most about a twentieth of the time saving, since large captures
+  /// would otherwise keep the device's storage busy.
+  static Duration _delayAfter(Duration save) {
+    final delay = save * 20;
+    if (delay < _shortestDelay) return _shortestDelay;
+    return delay > _longestDelay ? _longestDelay : delay;
+  }
+
   // Pending calls from a previous app process cannot complete after restore.
   // Keep whole exchanges when the file budget requires dropping older rows.
-  String _encode(List<NetworkEvent> events) {
+  static String _encode(List<NetworkEvent> events) {
     final groups = <int, List<NetworkEvent>>{};
     for (final event in events) {
       if (event.isHttpExchange) {

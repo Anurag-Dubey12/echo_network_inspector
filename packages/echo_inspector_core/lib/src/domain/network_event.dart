@@ -1,5 +1,6 @@
 import 'enums/graphql_outcome.dart';
 import 'enums/network_phase.dart';
+import 'enums/network_platform.dart';
 import 'enums/network_protocol.dart';
 import 'enums/network_source.dart';
 import 'network_trace.dart';
@@ -18,6 +19,7 @@ final class NetworkEvent {
     required this.phase,
     required this.label,
     this.socketEventName,
+    this.platform,
     this.trace,
     this.url,
     this.statusCode,
@@ -31,12 +33,16 @@ final class NetworkEvent {
     this.details,
     this.payload,
     this.payloadIncomplete,
+    this.mocked = false,
   }) : headers = Map.unmodifiable(headers);
 
   final int id;
   final int session;
   final DateTime time;
   final NetworkSource source;
+
+  /// Capture runtime, when recorded. Older snapshots may omit this field.
+  final NetworkPlatform? platform;
   final NetworkProtocol protocol;
   final NetworkPhase phase;
   final String label;
@@ -67,10 +73,21 @@ final class NetworkEvent {
   /// Whether the preview lost body data. Null means the capture predates this flag.
   final bool? payloadIncomplete;
 
+  /// Whether an ECHO mock answered, failed, or delayed this call.
+  final bool mocked;
+
   /// Whether the event came from the optional native client bridge.
   bool get isNative =>
       source == NetworkSource.http &&
       const {'OkHttp', 'URLSession'}.contains(client);
+
+  static const appLogClient = 'App log';
+
+  /// Whether this is an application log instead of network traffic.
+  bool get isAppLog =>
+      client == appLogClient &&
+      source == NetworkSource.protocol &&
+      phase == NetworkPhase.console;
 
   bool get isHttpExchange =>
       (source == NetworkSource.http || source == NetworkSource.webView) &&

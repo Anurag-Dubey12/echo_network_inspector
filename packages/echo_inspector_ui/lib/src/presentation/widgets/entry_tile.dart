@@ -7,23 +7,26 @@ import '../models/inspection_entry.dart';
 
 Color entryAccent(BuildContext context, InspectionEntry entry) {
   final colors = Theme.of(context).colorScheme;
-  if (entry.failed) return inspectorFailure;
-  if (entry.pending) return colors.tertiary;
+  if (entry.failed) return inspectorFailure(context);
+  if (entry.pending ||
+      entry.isLog && entry.event.label == EchoLogLevel.warning.label) {
+    return colors.tertiary;
+  }
   if (entry.cancelled) return colors.onSurfaceVariant;
   if (entry.partial) return colors.tertiary;
   if (entry.graphQlOutcomeUnavailable) return colors.onSurfaceVariant;
   final statusGroup = (entry.event.statusCode ?? 0) ~/ 100;
-  if (statusGroup == 2) return inspectorSuccess;
+  if (statusGroup == 2) return inspectorSuccess(context);
   if (statusGroup == 3) return colors.secondary;
   return colors.primary;
 }
 
 String sourceLabel(NetworkSource source) => switch (source) {
-  NetworkSource.http => 'HTTP',
-  NetworkSource.webSocket => 'WebSocket',
-  NetworkSource.webView => 'WebView',
-  NetworkSource.protocol => 'Other protocols',
-};
+      NetworkSource.http => 'HTTP',
+      NetworkSource.webSocket => 'WebSocket',
+      NetworkSource.webView => 'WebView',
+      NetworkSource.protocol => 'Other protocols',
+    };
 
 /// A compact activity row with the endpoint and outcome visible together.
 class EntryTile extends StatelessWidget {
@@ -39,7 +42,20 @@ class EntryTile extends StatelessWidget {
     final accent = entryAccent(context, entry);
     final event = entry.event;
     final eventName = entry.socketEventName;
+    final origin = switch (event.protocol) {
+      NetworkProtocol.webSocket => '[SOCKET]',
+      _
+          when entry.isHttp &&
+              (entry.platform == NetworkPlatform.web ||
+                  event.source == NetworkSource.webView) =>
+        '[WEB]',
+      _ => null,
+    };
+    final tag = entry.mocked
+        ? ['[MOCK]', if (origin != null) origin].join(' ')
+        : origin;
     final title = switch (eventName) {
+      _ when entry.isLog => [event.label, event.details].nonNulls.join(' · '),
       final name? => '${phaseLabel(event.phase)} · $name',
       _ when entry.isHttp && entry.path.isNotEmpty =>
         '${event.label}  ${entry.path}',
@@ -60,14 +76,28 @@ class EntryTile extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: entry.isHttp ? accent : null,
-                    ),
+                  Row(
+                    children: [
+                      if (tag != null) ...[
+                        Text(tag,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: colors.primary,
+                              fontWeight: FontWeight.w700,
+                            )),
+                        const SizedBox(width: 6),
+                      ],
+                      Expanded(
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: entry.isHttp || entry.isLog ? accent : null,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 3),
                   if (entry.origin.isNotEmpty)
@@ -111,6 +141,16 @@ class EntryTile extends StatelessWidget {
                     runSpacing: 3,
                     children: [
                       Text(eventTime(entry.start), style: secondary),
+                      if (entry.platform case final platform?)
+                        Text(
+                          [
+                            if ((entry.sent?.client ?? event.client)
+                                case final client?)
+                              client,
+                            platform.displayName,
+                          ].join(' · '),
+                          style: secondary,
+                        ),
                       if (entry.trace case final flow?)
                         Text(
                           'Flow: ${flow.label}',
@@ -118,15 +158,21 @@ class EntryTile extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: secondary,
                         ),
-                      if (event.protocol != NetworkProtocol.http ||
+                      if (!entry.isLog &&
+                              event.protocol != NetworkProtocol.http ||
                           event.source == NetworkSource.webView)
-                        Text(switch ((event.source, event.protocol)) {
-                          (NetworkSource.webView, NetworkProtocol.http) =>
-                            'WebView',
-                          (NetworkSource.webView, NetworkProtocol.webSocket) =>
-                            'WebView · WebSocket',
-                          _ => event.protocol.displayName,
-                        }, style: secondary),
+                        Text(
+                            switch ((event.source, event.protocol)) {
+                              (NetworkSource.webView, NetworkProtocol.http) =>
+                                'WebView',
+                              (
+                                NetworkSource.webView,
+                                NetworkProtocol.webSocket
+                              ) =>
+                                'WebView · WebSocket',
+                              _ => event.protocol.displayName,
+                            },
+                            style: secondary),
                       if (entry.duration case final duration?)
                         Text(durationLabel(duration), style: secondary),
                       if (sent != null || received != null)
@@ -142,7 +188,7 @@ class EntryTile extends StatelessWidget {
                 ],
               ),
             ),
-            if (entry.isHttp || entry.failed) ...[
+            if (entry.isHttp || entry.failed && !entry.isLog) ...[
               const SizedBox(width: 12),
               Text(
                 statusLabel(entry),

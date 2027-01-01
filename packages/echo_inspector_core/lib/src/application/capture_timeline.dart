@@ -4,16 +4,26 @@ import '../domain/network_trace.dart';
 
 /// Retains a bounded number of HTTP exchanges and standalone events.
 final class CaptureTimeline {
-  CaptureTimeline(this.capacity);
+  CaptureTimeline(this.capacity, [this.maxBytes = 0]);
 
   final int capacity;
+
+  /// Budget for retained body text. Zero means unlimited.
+  final int maxBytes;
   final _groups = <int, List<NetworkEvent>>{};
   final _httpGroups = <int, int>{};
   final _events = <int, NetworkEvent>{};
   final _sessionTraces = <int, NetworkTrace>{};
+  final _sizes = <int, int>{};
+  List<NetworkEvent>? _snapshot;
+  int _bytes = 0;
+  int _logs = 0;
   int droppedEntries = 0;
 
-  List<NetworkEvent> get events => List.unmodifiable(_events.values);
+  /// Returns the same snapshot until the timeline changes.
+  List<NetworkEvent> get events =>
+      _snapshot ??= List.unmodifiable(_events.values);
+  int get entryCount => _groups.length - _logs;
   NetworkEvent? eventWithId(int id) => _events[id];
 
   bool hasCompletedRequest(int session) {
@@ -35,7 +45,8 @@ final class CaptureTimeline {
     }
   }
 
-  void add(NetworkEvent event) {
+  void add(NetworkEvent event, {int size = 0}) {
+    _snapshot = null;
     final isHttp = event.isHttpExchange;
     final key = isHttp && event.phase != NetworkPhase.request
         ? _httpGroups[event.session] ?? event.id
@@ -53,29 +64,67 @@ final class CaptureTimeline {
             item.phase != NetworkPhase.request &&
             (item.phase == NetworkPhase.response) == isResponse,
       );
-      if (previous >= 0) _events.remove(group.removeAt(previous).id);
+      if (previous >= 0) _forget(group.removeAt(previous));
     }
     group.add(event);
     _events[event.id] = event;
+    if (size > 0) _sizes[event.id] = size;
+    _bytes += size;
 
-    if (_groups.length > capacity) {
+    // Logs have their own limit so a chatty app cannot push out its traffic.
+    if (event.isAppLog) {
+      if (++_logs > capacity) {
+        _drop(_groups.entries.firstWhere((entry) => _isLog(entry.value)).key);
+      }
+    } else if (entryCount > capacity) {
       // Prefer keeping pending requests through bursts of standalone events.
-      var oldest = _groups.keys.first;
+      int? oldest;
       for (final entry in _groups.entries) {
-        if (entry.value.last.phase != NetworkPhase.request ||
-            !entry.value.last.isHttpExchange) {
+        if (_isLog(entry.value)) continue;
+        oldest ??= entry.key;
+        if (!_isPending(entry.value)) {
           oldest = entry.key;
           break;
         }
       }
-      final dropped = _groups.remove(oldest)!;
-      for (final item in dropped) {
-        _events.remove(item.id);
-      }
-      final session = dropped.first.session;
-      if (_httpGroups[session] == oldest) _httpGroups.remove(session);
-      droppedEntries++;
+      _drop(oldest!);
     }
+    if (maxBytes > 0 && _bytes > maxBytes) _dropToBudget(newest: key);
+  }
+
+  void _dropToBudget({required int newest}) {
+    var remaining = _bytes;
+    final dropped = <int>[];
+    for (final entry in _groups.entries) {
+      if (remaining <= maxBytes) break;
+      if (entry.key == newest || _isPending(entry.value)) continue;
+      final size = entry.value
+          .fold(0, (total, event) => total + (_sizes[event.id] ?? 0));
+      // Small rows stay useful and free nothing when a large body is the cause.
+      if (size == 0) continue;
+      remaining -= size;
+      dropped.add(entry.key);
+    }
+    dropped.forEach(_drop);
+  }
+
+  bool _isPending(List<NetworkEvent> group) =>
+      group.last.phase == NetworkPhase.request && group.last.isHttpExchange;
+
+  bool _isLog(List<NetworkEvent> group) => group.first.isAppLog;
+
+  void _drop(int key) {
+    final dropped = _groups.remove(key)!;
+    if (_isLog(dropped)) _logs--;
+    dropped.forEach(_forget);
+    final session = dropped.first.session;
+    if (_httpGroups[session] == key) _httpGroups.remove(session);
+    droppedEntries++;
+  }
+
+  void _forget(NetworkEvent event) {
+    _events.remove(event.id);
+    _bytes -= _sizes.remove(event.id) ?? 0;
   }
 
   bool clear() {
@@ -83,6 +132,10 @@ final class CaptureTimeline {
     _groups.clear();
     _httpGroups.clear();
     _events.clear();
+    _sizes.clear();
+    _snapshot = null;
+    _bytes = 0;
+    _logs = 0;
     _sessionTraces.clear();
     droppedEntries = 0;
     return hadEntries;

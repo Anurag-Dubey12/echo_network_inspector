@@ -1,3 +1,38 @@
+## 0.7.0
+
+- Mock Dio and package:http calls with a response, a connection error, or extra delay. Open a captured call and choose **Mock this call**, or add an `EchoMock` in code.
+- Use a saved capture as a server, so the app runs on its responses without a backend.
+- Simulate offline, slow, and unstable networks with one tap.
+- Pause matching calls to edit or fail the request or response.
+- View traffic on the desktop in the new Flutter DevTools tab.
+- Turn the floating counter red after a failure and show when a call is paused.
+- Choose a light, dark, or system theme, and preview images and formatted XML.
+- Show app logs and uncaught errors beside traffic with `inspector.log` or `EchoInspector(captureLogs: true)`.
+- Search captured headers and bodies. Add `body:`, `header:`, `duration:`, and `is:mocked` filters, and exclude matches with `-`.
+- Filter errors, pending and slow calls, GraphQL, sockets, WebViews, and mocks with one tap.
+- Copy a sanitized cURL command or response body from call details.
+- Keep retained bodies within about 64 MiB by default. Set `maxRetainedBytes` to change the budget or `0` to remove it.
+- Capture large JSON bodies about four times faster, and save history and exports without freezing the app.
+- Import `history_io.dart` from this package to keep history in a file.
+- Rewrite the guide around common tasks, with troubleshooting and a one-package setup.
+- Reuse parsed rows and search results during live traffic.
+
+## 0.6.1
+
+- Show headers and large payloads in one continuous scroll with lazy rendering.
+
+## 0.6.0
+
+- Capture supported payloads without a per-body byte limit by default. Set a positive `maxPayloadBytes` to cap body retention.
+
+## 0.5.0
+
+- Declare Flutter 3.19 and Dart 3.3 as the minimum SDKs across the package family.
+- Label web calls and socket events in Traffic. Filter browser captures with `platform:web` and preserve the platform when sharing or reopening JSON.
+- Allow full supported live payload capture with `maxPayloadBytes: 0` and browse large bodies by page.
+- Center the floating counter along the trailing edge and show request and response bodies in a single formatted view.
+- Add a Fake Store API example with WebView account flows and on-demand socket chat, plus a GoRouter example that captures a 401 before logout.
+
 ## 0.4.3
 
 - Add a single sensitive-value display setting and branded copy reports.

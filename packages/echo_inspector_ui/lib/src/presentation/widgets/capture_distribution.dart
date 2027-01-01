@@ -41,17 +41,20 @@ class CaptureDistribution extends StatelessWidget {
                               '4xx' ||
                               '5xx' ||
                               'GraphQL error' ||
-                              'Transport error' => inspectorFailure,
-                              '2xx' => inspectorSuccess,
+                              'Transport error' =>
+                                inspectorFailure(context),
+                              '2xx' => inspectorSuccess(context),
                               'Pending' ||
                               '3xx' ||
-                              'GraphQL partial' => colors.tertiary,
+                              'GraphQL partial' =>
+                                colors.tertiary,
                               'GraphQL outcome unavailable' ||
-                              'Cancelled' => colors.onSurfaceVariant,
+                              'Cancelled' =>
+                                colors.onSurfaceVariant,
                               _ => colors.primary,
                             }
                           : null,
-                      backgroundColor: colors.surfaceContainerHigh,
+                      backgroundColor: inspectorSurfaceHigh(context),
                       borderRadius: BorderRadius.circular(5),
                     ),
                   ),

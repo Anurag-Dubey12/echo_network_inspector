@@ -39,7 +39,10 @@ jobs:
           for project in . packages/* example; do
             (cd "$project" && flutter pub get)
           done
-      - run: flutter analyze --no-pub
+      - name: Analyze
+        # Newer Flutter releases deprecate APIs that the minimum version still
+        # needs, so style hints only fail the check on the pinned version.
+        run: flutter analyze --no-pub ${{ matrix.flutter == 'stable' && '--no-fatal-infos' || '' }}
       - run: flutter test --no-pub
       - run: flutter test --no-pub
         working-directory: packages/echo_inspector_ui
@@ -47,6 +50,13 @@ jobs:
         working-directory: packages/echo_inspector_native
       - run: flutter test --no-pub
         working-directory: example
+      - name: Check the DevTools extension
+        if: matrix.flutter == 'stable'
+        working-directory: tool/devtools_extension
+        run: |
+          flutter pub get
+          flutter analyze --no-pub --no-fatal-infos
+          flutter test --no-pub
 
   release:
     name: Validate ${{ matrix.package }}

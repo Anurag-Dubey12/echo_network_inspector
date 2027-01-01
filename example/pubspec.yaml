@@ -3,26 +3,27 @@ description: Local demo of the Echo network inspector.
 publish_to: none
 
 environment:
-  sdk: ^3.5.0
-  flutter: '>=3.24.0'
+  sdk: ^3.3.0
+  flutter: '>=3.19.0'
 
 dependencies:
   flutter:
     sdk: flutter
   dio: ^5.9.0
-  echo_inspector_core: ^0.2.2
-  echo_inspector_ui: ^0.2.5
-  echo_inspector_dio: ^0.2.0
-  echo_inspector_http: ^0.2.0
-  echo_inspector_websocket: ^0.2.0
-  echo_inspector_webview: ^0.2.0
-  http: ^1.5.0
-  webview_flutter: ^4.10.0
+  echo_inspector_core: ^0.3.0
+  echo_inspector_ui: ^0.3.1
+  echo_inspector_dio: ^0.3.0
+  echo_inspector_http: ^0.3.0
+  echo_inspector_websocket: ^0.3.0
+  echo_inspector_webview: ^0.3.0
+  go_router: ^14.3.0
+  http: ^1.2.2
+  webview_flutter: ^4.8.0
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  flutter_lints: '>=5.0.0 <7.0.0'
+  flutter_lints: '>=4.0.0 <7.0.0'
 
 flutter:
   uses-material-design: true

@@ -20,17 +20,23 @@ NetworkEvent restoreCaptureEvent(
     }
   }
   final preview = capturePayloads
-      ? sanitizer.payload(
-          event.payload,
-          mediaType,
-          onIncomplete: () => incomplete = true,
-        )
+      ? event.isAppLog && event.payload != null
+          ? sanitizer.logText(
+              event.payload!,
+              onIncomplete: () => incomplete = true,
+            )
+          : sanitizer.payload(
+              event.payload,
+              mediaType,
+              onIncomplete: () => incomplete = true,
+            )
       : null;
   return NetworkEvent(
     id: event.id,
     session: event.session,
     time: event.time,
     source: event.source,
+    platform: event.platform,
     protocol: event.protocol,
     phase: event.phase,
     label: sanitizer.label(event.label),
@@ -54,5 +60,6 @@ NetworkEvent restoreCaptureEvent(
     details: event.details == null ? null : sanitizer.details(event.details!),
     payload: preview,
     payloadIncomplete: incomplete,
+    mocked: event.mocked,
   );
 }

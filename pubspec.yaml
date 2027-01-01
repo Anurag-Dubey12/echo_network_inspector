@@ -1,28 +1,28 @@
 name: echo_network_inspector
 repository: https://github.com/Anurag-Dubey12/echo_network_inspector
-description: Inspect Flutter HTTP requests, WebSocket messages, and embedded WebView activity in one timeline.
-version: 0.4.3
+description: Network inspector for Flutter. See HTTP, GraphQL, WebSocket, and WebView calls inside your app, then mock, pause, or replay them to test any situation.
+version: 0.7.0
 
 environment:
-  sdk: ^3.5.0
-  flutter: '>=3.24.0'
+  sdk: ^3.3.0
+  flutter: '>=3.19.0'
 
 dependencies:
-  echo_inspector_core: ^0.2.2
-  echo_inspector_ui: ^0.2.5
-  echo_inspector_dio: ^0.2.0
-  echo_inspector_http: ^0.2.0
-  echo_inspector_websocket: ^0.2.0
-  echo_inspector_webview: ^0.2.0
+  echo_inspector_core: ^0.3.1
+  echo_inspector_ui: ^0.3.2
+  echo_inspector_dio: ^0.3.1
+  echo_inspector_http: ^0.3.1
+  echo_inspector_websocket: ^0.3.0
+  echo_inspector_webview: ^0.3.0
 
 dev_dependencies:
   flutter:
     sdk: flutter
   flutter_test:
     sdk: flutter
-  flutter_lints: '>=5.0.0 <7.0.0'
+  flutter_lints: '>=4.0.0 <7.0.0'
   dio: ^5.9.0
-  http: ^1.5.0
+  http: ^1.2.2
 
 topics:
   - network
@@ -32,23 +32,23 @@ topics:
   - webview
 
 screenshots:
-  - description: HTTP, GraphQL, and WebSocket traffic with request outcomes.
+  - description: Every HTTP and WebSocket call in one list, with app logs.
     path: screenshots/activity.png
-  - description: Waterfall with request durations and WebSocket event markers.
+  - description: Formatted JSON response of a captured call.
+    path: screenshots/response.png
+  - description: Turn a captured call into a mock response.
+    path: screenshots/mock.png
+  - description: Simulate offline, slow, and unstable networks, mocks, and breakpoints.
+    path: screenshots/simulate.png
+  - description: Waterfall that shows which calls overlap.
     path: screenshots/waterfall.png
-  - description: Request counts, success rate, latency, and HTTP outcomes.
+  - description: Success rate, speed, and HTTP outcomes.
     path: screenshots/statistics.png
-  - description: GraphQL call overview with HTTP status and GraphQL outcome.
-    path: screenshots/graphql-overview.png
   - description: GraphQL request headers, operation name, and variables.
     path: screenshots/graphql-request.png
   - description: GraphQL response status, headers, and formatted JSON body.
     path: screenshots/graphql-response.png
   - description: Named WebSocket events with Sent and Received labels.
     path: screenshots/websocket-traffic.png
-  - description: WebSocket event overview with URL, source, and transport.
-    path: screenshots/websocket-overview.png
-  - description: Sent WebSocket JSON payload with a redacted token.
-    path: screenshots/websocket-sent.png
   - description: Received WebSocket event with a formatted JSON payload.
     path: screenshots/websocket-received.png

@@ -7,7 +7,7 @@ void main() {
   testWidgets('sample exposes Flutter checks and opens the timeline', (
     tester,
   ) async {
-    await tester.pumpWidget(const EchoSampleApp(startSocketOnLaunch: false));
+    await tester.pumpWidget(const EchoSampleApp(showNetworkLab: true));
 
     expect(find.text('Dio POST'), findsOneWidget);
     expect(find.text('Dio 404'), findsOneWidget);
@@ -27,7 +27,7 @@ void main() {
   });
 
   testWidgets('package:http and Dio requests appear in ECHO', (tester) async {
-    await tester.pumpWidget(const EchoSampleApp(startSocketOnLaunch: false));
+    await tester.pumpWidget(const EchoSampleApp(showNetworkLab: true));
 
     Future<void> run(String label) async {
       final check = find.widgetWithText(ListTile, label);

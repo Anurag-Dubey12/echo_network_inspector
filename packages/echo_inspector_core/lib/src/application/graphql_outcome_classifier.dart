@@ -5,7 +5,7 @@ import '../domain/enums/graphql_outcome.dart';
 /// Reads only response shape. Error messages and data never enter the outcome.
 GraphQlOutcome? classifyGraphQlResponse(Object? body, int byteLimit) {
   if (body is List<int>) {
-    if (body.length > byteLimit) return null;
+    if (byteLimit > 0 && body.length > byteLimit) return null;
     try {
       body = utf8.decode(body);
     } on FormatException {
@@ -13,7 +13,8 @@ GraphQlOutcome? classifyGraphQlResponse(Object? body, int byteLimit) {
     }
   }
   if (body is String) {
-    if (body.length > byteLimit || utf8.encode(body).length > byteLimit) {
+    if (byteLimit > 0 &&
+        (body.length > byteLimit || utf8.encode(body).length > byteLimit)) {
       return null;
     }
     try {

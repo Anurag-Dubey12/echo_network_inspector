@@ -11,12 +11,17 @@ import 'inspector_theme.dart';
 import 'models/activity_query.dart';
 import 'models/flow_run.dart';
 import 'models/inspection_entry.dart';
+import 'models/remote_capture.dart';
+import 'models/unseen_failures.dart';
 import 'pages/compare_calls_page.dart';
 import 'pages/compare_flows_page.dart';
 import 'pages/entry_details_page.dart';
+import 'pages/paused_call_page.dart';
+import 'pages/simulation_page.dart';
 import 'widgets/entry_tile.dart';
 import 'widgets/capture_statistics.dart';
 import 'widgets/capture_waterfall.dart';
+import 'widgets/quick_filters.dart';
 import 'widgets/share_capture_button.dart';
 
 /// Shares the inspection UI between a live recorder and a read-only snapshot.
@@ -29,6 +34,17 @@ class InspectorWorkspace extends StatefulWidget {
   })  : inspector = live,
         snapshot = null,
         fileName = null,
+        remote = null,
+        liveComparisonSource = null;
+
+  /// Follows a capture in another process.
+  const InspectorWorkspace.remote(RemoteCapture capture, {super.key})
+      : remote = capture,
+        inspector = null,
+        snapshot = null,
+        fileName = null,
+        selectedPanel = null,
+        initialFlow = null,
         liveComparisonSource = null;
 
   const InspectorWorkspace.snapshot(
@@ -40,9 +56,11 @@ class InspectorWorkspace extends StatefulWidget {
   })  : inspector = null,
         snapshot = events,
         fileName = name,
+        remote = null,
         selectedPanel = null;
 
   final EchoNetworkInspector? inspector;
+  final RemoteCapture? remote;
   final List<NetworkEvent>? snapshot;
   final String? fileName;
   final ValueNotifier<InspectorPanel>? selectedPanel;
@@ -71,11 +89,27 @@ class _InspectorWorkspaceState extends State<InspectorWorkspace>
   bool _openingCapture = false;
   late final _snapshotEntries = buildInspectionEntries(widget.snapshot!);
 
-  List<NetworkEvent> get _events => widget.snapshot ?? widget.inspector!.events;
+  List<NetworkEvent>? _builtFrom;
+  List<InspectionEntry> _liveEntries = const [];
+
+  /// Typing and panel changes reuse the rows until new traffic arrives.
+  List<InspectionEntry> _entriesFor(List<NetworkEvent> events) {
+    if (!identical(events, _builtFrom)) {
+      _builtFrom = events;
+      _liveEntries = buildInspectionEntries(events);
+    }
+    return _liveEntries;
+  }
+
+  List<NetworkEvent> get _events =>
+      widget.snapshot ?? widget.remote?.events ?? widget.inspector!.events;
 
   @override
   void initState() {
     super.initState();
+    if (widget.inspector case final live?) {
+      UnseenFailures.of(live).markSeen(live);
+    }
     widget.selectedPanel?.addListener(_selectPanel);
   }
 
@@ -109,35 +143,77 @@ class _InspectorWorkspaceState extends State<InspectorWorkspace>
   }
 
   @override
-  Widget build(BuildContext context) => Theme(
-        data: inspectorTheme(),
+  Widget build(BuildContext context) => InspectorTheme(
         child: Builder(builder: _buildInspector),
       );
 
   Widget _buildInspector(BuildContext context) {
     final inspector = widget.inspector;
+    final remote = widget.remote;
+    final liveSource = widget.liveComparisonSource;
     final theme = Theme.of(context);
     final flow = _flow;
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 2,
-        title: Text(inspector == null ? 'Imported capture' : 'ECHO Inspector'),
+        title: Text(
+            widget.snapshot != null ? 'Imported capture' : 'ECHO Inspector'),
         actions: [
           ShareCaptureButton(
             label: flow == null ? 'Share capture' : 'Share this flow',
-            fileName:
-                flow == null ? 'echo-capture.json' : 'echo-flow-${flow.id}.json',
+            fileName: flow == null
+                ? 'echo-capture.json'
+                : 'echo-flow-${flow.id}.json',
             jsonFileLabel:
                 flow == null ? 'Share JSON file' : 'Share this flow (.json)',
+            onOpenCapture:
+                inspector == null || _openingCapture ? null : _openCapture,
             events: () => flow == null
                 ? _events
                 : _events.where((event) => event.trace?.id == flow.id).toList(),
           ),
-          if (inspector != null) ...[
+          if (widget.snapshot != null && liveSource != null)
             IconButton(
-              tooltip: 'Open capture',
-              onPressed: _openingCapture ? null : _openCapture,
-              icon: const Icon(Icons.folder_open_outlined),
+              tooltip: 'Use as server',
+              onPressed: () => serveCapture(
+                context,
+                liveSource,
+                flow == null
+                    ? _events
+                    : _events
+                        .where((event) => event.trace?.id == flow.id)
+                        .toList(),
+                widget.fileName ?? 'Capture',
+              ),
+              icon: const Icon(Icons.dns_outlined),
+            ),
+          if (remote != null)
+            IconButton(
+              tooltip: 'Clear traffic',
+              onPressed: () async {
+                if (await showClearTrafficDialog(context)) {
+                  await remote.onClear();
+                }
+              },
+              icon: const Icon(Icons.delete_outline),
+            ),
+          if (inspector != null) ...[
+            ListenableBuilder(
+              listenable:
+                  Listenable.merge([inspector.mocks, inspector.breakpoints]),
+              builder: (context, _) {
+                final active = activeSimulations(inspector);
+                return IconButton(
+                  tooltip:
+                      active == 0 ? 'Simulate' : 'Simulate ($active active)',
+                  onPressed: () => openSimulation(context, inspector),
+                  icon: Badge(
+                    isLabelVisible: active > 0,
+                    label: Text('$active'),
+                    child: const Icon(Icons.theater_comedy_outlined),
+                  ),
+                );
+              },
             ),
             IconButton(
               tooltip: 'Clear traffic',
@@ -153,11 +229,14 @@ class _InspectorWorkspaceState extends State<InspectorWorkspace>
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 1050),
             child: ListenableBuilder(
-              listenable: Listenable.merge([inspector]),
+              listenable: Listenable.merge(
+                [inspector, inspector?.breakpoints, remote],
+              ),
               builder: (context, _) {
-                final entries = inspector == null
+                final entries = widget.snapshot != null
                     ? _snapshotEntries
-                    : buildInspectionEntries(inspector.events);
+                    : _entriesFor(_events);
+                final paused = inspector?.breakpoints.paused ?? const [];
                 final all = flow == null
                     ? entries
                     : entries
@@ -179,11 +258,29 @@ class _InspectorWorkspaceState extends State<InspectorWorkspace>
                     )
                     .toList();
                 final failures = all.where((row) => row.failed).length;
+                final logs = all.where((row) => row.isLog).length;
+                final traffic = all.length - logs;
                 final pending = all.where((row) => row.pending).length;
-                final dropped = inspector?.droppedEntries ?? 0;
+                final dropped =
+                    inspector?.droppedEntries ?? remote?.dropped ?? 0;
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    if (paused.isNotEmpty)
+                      ListTile(
+                        leading: const Icon(Icons.pause_circle_outline),
+                        title: Text(
+                          '${paused.length} ${paused.length == 1 ? 'call is' : 'calls are'} paused',
+                        ),
+                        trailing: TextButton(
+                          onPressed: () => openPausedCall(
+                            context,
+                            inspector!.breakpoints,
+                            paused.first,
+                          ),
+                          child: const Text('Review'),
+                        ),
+                      ),
                     if (widget.fileName case final name?)
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
@@ -197,7 +294,8 @@ class _InspectorWorkspaceState extends State<InspectorWorkspace>
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 7, 16, 9),
                       child: Text(
-                        '${all.length} ${all.length == 1 ? 'entry' : 'entries'}   ·   $pending ${inspector == null ? 'pending at capture' : 'in flight'}   ·   $failures ${failures == 1 ? 'error' : 'errors'}'
+                        '$traffic ${traffic == 1 ? 'entry' : 'entries'}   ·   $pending ${widget.snapshot != null ? 'pending at capture' : 'in flight'}   ·   $failures ${failures == 1 ? 'error' : 'errors'}'
+                        '${logs == 0 ? '' : '   ·   $logs ${logs == 1 ? 'log' : 'logs'}'}'
                         '${dropped == 0 ? '' : '   ·   $dropped dropped'}',
                         style: theme.textTheme.labelLarge?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
@@ -210,7 +308,7 @@ class _InspectorWorkspaceState extends State<InspectorWorkspace>
                         controller: _search,
                         decoration: InputDecoration(
                           filled: true,
-                          fillColor: theme.colorScheme.surfaceContainerLow,
+                          fillColor: inspectorSurfaceLow(context),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(14),
                             borderSide: BorderSide.none,
@@ -236,6 +334,14 @@ class _InspectorWorkspaceState extends State<InspectorWorkspace>
                         ),
                       ),
                     ),
+                    // Statistics needs the height, and the query stays visible.
+                    if (_panel != InspectorPanel.statistics)
+                      QuickFilters(
+                        search: _search,
+                        onChanged: (value) => setState(
+                          () => _matchesQuery = compileActivityQuery(value),
+                        ),
+                      ),
                     if (flow != null)
                       _scopeBanner(
                         'Flow: ${flow.label} · run ${flow.id}',
@@ -311,10 +417,13 @@ class _InspectorWorkspaceState extends State<InspectorWorkspace>
 
   Future<void> _compareFlows(NetworkTrace flow) async {
     final currentRuns = buildFlowRuns(
-      widget.snapshot == null ? buildInspectionEntries(_events) : _snapshotEntries,
+      widget.snapshot == null
+          ? buildInspectionEntries(_events)
+          : _snapshotEntries,
       widget.fileName ?? 'Live capture',
     );
-    final baseline = currentRuns.where((run) => run.trace.id == flow.id).firstOrNull;
+    final baseline =
+        currentRuns.where((run) => run.trace.id == flow.id).firstOrNull;
     if (baseline == null) return;
 
     final live = widget.liveComparisonSource;
@@ -325,15 +434,15 @@ class _InspectorWorkspaceState extends State<InspectorWorkspace>
         runs: [
           ...currentRuns.where((run) => run.trace.id != flow.id),
           if (live != null)
-            ...buildFlowRuns(buildInspectionEntries(live.events), 'Live capture'),
+            ...buildFlowRuns(
+                buildInspectionEntries(live.events), 'Live capture'),
         ],
       ),
     );
     if (!mounted || candidate == null) return;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (_) => Theme(
-          data: inspectorTheme(),
+        builder: (_) => InspectorTheme(
           child: CompareFlowsPage(before: baseline, after: candidate),
         ),
       ),
@@ -431,8 +540,7 @@ class _InspectorWorkspaceState extends State<InspectorWorkspace>
       setState(() => _comparison = null);
       await Navigator.of(context).push<void>(
         MaterialPageRoute(
-          builder: (context) => Theme(
-            data: inspectorTheme(),
+          builder: (context) => InspectorTheme(
             child: CompareCallsPage(before: comparison, after: entry),
           ),
         ),
@@ -445,12 +553,11 @@ class _InspectorWorkspaceState extends State<InspectorWorkspace>
 
     final selection = await Navigator.of(context).push<TimelineSelection>(
       MaterialPageRoute(
-        builder: (context) => Theme(
-          data: inspectorTheme(),
+        builder: (context) => InspectorTheme(
           child: ListenableBuilder(
-            listenable: Listenable.merge([widget.inspector]),
+            listenable: Listenable.merge([widget.inspector, widget.remote]),
             builder: (context, _) {
-              if (current.isHttp && widget.inspector != null) {
+              if (current.isHttp && widget.snapshot == null) {
                 current = refreshHttpDetails(current, sessionEvents());
               }
               return EntryDetailsPage(

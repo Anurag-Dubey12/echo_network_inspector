@@ -5,4 +5,5 @@ enum CaptureShareAction {
   json,
   jsonFile,
   harFile,
+  openCapture,
 }

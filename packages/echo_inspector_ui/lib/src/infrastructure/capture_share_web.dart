@@ -19,15 +19,14 @@ Future<void> shareEchoCapture(
   final file = web.File(
     <JSAny>[content.toJS].toJS,
     fileName,
-    web.FilePropertyBag(type: mimeType),
+    web.FilePropertyBag()..type = mimeType,
   );
-  final navigator = web.window.navigator;
-  final data = web.ShareData(
-    title: 'ECHO Inspector capture',
-    files: <web.File>[file].toJS,
-  );
-  if (navigator.has('canShare') &&
-      navigator.has('share') &&
+  final navigator = _ShareNavigator(web.window.navigator);
+  final data = JSObject()
+    ..['title'] = 'ECHO Inspector capture'.toJS
+    ..['files'] = <web.File>[file].toJS;
+  if (navigator['canShare'] != null &&
+      navigator['share'] != null &&
       navigator.canShare(data)) {
     // Inspect the JavaScript rejection before it crosses into Dart. A user
     // dismissing the share sheet should not trigger an unsolicited download.
@@ -36,7 +35,7 @@ Future<void> shareEchoCapture(
           ((JSAny? _) => true.toJS).toJS,
           ((JSAny? error) {
             final name = error != null && error.typeofEquals('object')
-                ? (error as JSObject).getProperty<JSAny?>('name'.toJS)
+                ? (error as JSObject)['name']
                 : null;
             return (name != null &&
                     name.typeofEquals('string') &&
@@ -49,7 +48,7 @@ Future<void> shareEchoCapture(
   }
 
   final url = web.URL.createObjectURL(file);
-  final link = web.HTMLAnchorElement()
+  final link = (web.document.createElement('a') as web.HTMLAnchorElement)
     ..href = url
     ..download = fileName
     ..style.display = 'none';
@@ -61,6 +60,11 @@ Future<void> shareEchoCapture(
     // Allow the browser to begin reading the blob before releasing it.
     Timer(const Duration(seconds: 1), () => web.URL.revokeObjectURL(url));
   }
+}
+
+extension type _ShareNavigator(JSObject _) implements JSObject {
+  external bool canShare(JSObject data);
+  external JSPromise<JSAny?> share(JSObject data);
 }
 
 extension type _SharePromise(JSObject _) implements JSObject {

@@ -1,6 +1,6 @@
 # ECHO Inspector UI
 
-Browse captured traffic in a dark, in-app Flutter inspector with search, details, comparison, a waterfall, and statistics.
+Browse captured traffic in an in-app Flutter inspector with search, details, comparison, a waterfall, and statistics. Mock, pause, and replay calls from the same screens, or view traffic in the **echo_inspector_ui** tab of Flutter DevTools.
 
 ## Install
 
@@ -8,7 +8,7 @@ Browse captured traffic in a dark, in-app Flutter inspector with search, details
 flutter pub add echo_inspector_core echo_inspector_ui
 ```
 
-Requires Dart 3.5 and Flutter 3.24 or newer.
+Requires Dart 3.3 and Flutter 3.19 or newer.
 
 ## Quick start
 
@@ -34,6 +34,14 @@ Create a named trace with the core inspector and run your requests inside `runIn
 
 Open a flow and choose **Compare flows**. Pick another live run or open a saved ECHO JSON capture. The comparison highlights added, removed, failed, and slower HTTP requests and shows status and duration on each side. Tap a matched request for its details. [Flow comparison walkthrough](https://pub.dev/packages/echo_network_inspector#compare-two-flows)
 
+## Test and simulate
+
+Open **Simulate** to mock responses, choose an offline, slow, or unstable network, use a saved capture as a server, and pause calls for editing. These tools work with the Dio and `package:http` adapters. [Testing guide](https://pub.dev/packages/echo_network_inspector#test-without-changing-the-server)
+
+## Choose a theme
+
+ECHO is dark by default. Use `EchoInspector(themeMode: ThemeMode.light)` or `ThemeMode.system`, or change `echoInspectorThemeMode.value` at any time.
+
 ## Sensitive values and copy reports
 
 Set `EchoInspector(showSensitiveValues: false)` to mask sensitive headers and body fields in live details. The default is `true`. The detail and body copy buttons use a branded ECHO report with redacted values and formatted JSON.
@@ -53,7 +61,7 @@ Widget buildApp(Widget home) => MaterialApp(
 
 Pass `navigatorKey: existingKey` to `EchoInspector` if your app already owns a key. Dispose the inspector when its owner is finished.
 
-The counter shows unfiltered retained traffic. Press and hold it to reveal circular shortcuts for **Statistics** and **Clear traffic**. Tap **×** to collapse them. Use `showWhenEmpty: false` to display it after the first capture. Use **Share capture** for a text report, ECHO JSON, or sanitized HTTP HAR. Use **Open capture** to review saved ECHO JSON. For macOS file access, see the [file selector setup](https://pub.dev/packages/file_selector#setup).
+The counter shows unfiltered retained traffic. Press and hold it to reveal circular shortcuts for **Statistics** and **Clear traffic**. Tap **×** to collapse them. Use `showWhenEmpty: false` to display it after the first capture. Use **Share capture** for a text report, ECHO JSON, or sanitized HTTP HAR. Choose **Open capture** from the share menu to review saved ECHO JSON. For macOS file access, see the [file selector setup](https://pub.dev/packages/file_selector#setup).
 
 Open **Statistics → Repeated traffic** to inspect duplicate and possible N+1 findings. **Send again** appears on eligible live calls when the app supplies a replay handler. [Replay setup](https://pub.dev/packages/echo_network_inspector#replay-an-http-request)
 

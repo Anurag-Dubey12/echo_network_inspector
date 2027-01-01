@@ -2,11 +2,11 @@
 library;
 
 export 'src/infrastructure/debug_extensions.dart'
-    show attachEchoInspectorVmService;
+    show attachEchoInspectorVmService, detachEchoInspectorVmService;
 export 'src/infrastructure/har_export.dart' show encodeEchoHar;
 export 'src/infrastructure/trace_export.dart' show encodeEchoTrace;
 export 'src/infrastructure/trace_import.dart' show decodeEchoTrace;
 export 'src/infrastructure/trace_limits.dart'
     show echoCaptureSizeError, maxEchoCaptureBytes;
 export 'src/infrastructure/text_capture_report.dart'
-    show formatEchoCaptureReport;
+    show buildEchoCurl, formatEchoCaptureReport;

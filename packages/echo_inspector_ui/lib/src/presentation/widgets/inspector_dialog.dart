@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../inspector_theme.dart';
+
 /// Shared layout for the inspector's confirmation and help dialogs.
 class InspectorDialog extends StatelessWidget {
   const InspectorDialog({
@@ -23,7 +25,7 @@ class InspectorDialog extends StatelessWidget {
     final colors = theme.colorScheme;
     return AlertDialog(
       scrollable: true,
-      backgroundColor: colors.surfaceContainerHigh,
+      backgroundColor: inspectorSurfaceHigh(context),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
         side: BorderSide(color: colors.outlineVariant),
@@ -35,9 +37,8 @@ class InspectorDialog extends StatelessWidget {
         children: [
           DecoratedBox(
             decoration: BoxDecoration(
-              color: destructive
-                  ? colors.errorContainer
-                  : colors.primaryContainer,
+              color:
+                  destructive ? colors.errorContainer : colors.primaryContainer,
               borderRadius: BorderRadius.circular(11),
             ),
             child: Padding(

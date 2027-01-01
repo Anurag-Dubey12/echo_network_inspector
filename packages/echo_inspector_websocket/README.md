@@ -8,7 +8,7 @@ Record WebSocket connection events and messages in both directions.
 flutter pub add echo_inspector_core echo_inspector_websocket
 ```
 
-Requires Dart 3.5 and Flutter 3.24 or newer.
+Requires Dart 3.3 and Flutter 3.19 or newer.
 
 ## Quick start
 

@@ -1,3 +1,26 @@
+## 0.3.1
+
+- Add `EchoMock` and `inspector.mocks` for the HTTP adapters, and mark mocked events in captures.
+- Add `EchoCaptureServer`, `EchoNetworkPreset`, and GraphQL operation matching to `inspector.mocks`.
+- Add `inspector.breakpoints` to hold calls for editing.
+- Format XML bodies with redaction by element and attribute name, and keep image bodies for live preview only.
+- Add an incremental VM Service sync for the DevTools tab.
+- Add `log` and `captureAppLogs`, with a retention limit separate from traffic.
+- Add `maxRetainedBytes`, which drops the oldest completed rows once retained bodies pass about 64 MiB.
+- Format and redact JSON in one pass, and build unmasked previews only when a call is opened.
+- Encode large history snapshots off the UI isolate, and save them less often when each save is slow.
+- Add `buildEchoCurl` and `entryCount`, and share one events snapshot until traffic changes.
+
+## 0.3.0
+
+- Default to full supported payload capture. A positive `maxPayloadBytes` retains the configured cap.
+
+## 0.2.3
+
+- Lower the declared SDK minimums to Dart 3.3 and Flutter 3.19.
+- Record the Web platform on browser events and preserve it in capture JSON and history.
+- Allow `maxPayloadBytes: 0` for full supported live payloads while applying redaction.
+
 ## 0.2.2
 
 - Add showSensitiveValues for live details while keeping captured events redacted.

@@ -137,8 +137,10 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
 
+    await tester.tap(find.byTooltip('Share this flow'));
+    await tester.pumpAndSettle();
     await tester.runAsync(() async {
-      await tester.tap(find.byTooltip('Open capture'));
+      await tester.tap(find.text('Open capture'));
       for (var i = 0; i < 100; i++) {
         await tester.pump();
         if (find.text('Imported capture').evaluate().isNotEmpty) return;

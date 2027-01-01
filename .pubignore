@@ -1,0 +1,39 @@
+# Miscellaneous
+*.class
+*.log
+*.pyc
+*.swp
+.DS_Store
+.atom/
+.buildlog/
+.history
+.svn/
+migrate_working_dir/
+
+# IntelliJ related
+*.iml
+*.ipr
+*.iws
+.idea/
+
+# The .vscode folder contains launch configuration and tasks you configure in
+# VS Code which you may wish to be included in version control, so this line
+# is commented out by default.
+#.vscode/
+
+# Flutter/Dart/Pub related
+# Package resolution is local to each SDK and checkout.
+pubspec_overrides.yaml
+pubspec.lock
+**/doc/api/
+.dart_tool/
+.flutter-plugins-dependencies
+build/
+# The compiled DevTools extension ships with echo_inspector_ui.
+!packages/echo_inspector_ui/extension/devtools/build/
+coverage/
+
+# Development tools that no published package needs. Pub reads this file in
+# place of .gitignore. Keep /packages/ out of it, since every package in that
+# folder would then publish without its files.
+/tool/

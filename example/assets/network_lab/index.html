@@ -4,9 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Demo orders</title>
+<title>ECHO Store account</title>
 <style>
-body { margin: 0 auto; max-width: 40rem; padding: 1.5rem; font: 1rem system-ui; }
+body { margin: 0 auto; max-width: 42rem; padding: clamp(1rem, 5vw, 2rem); font: 1rem/1.5 system-ui; }
+button { border: 1px solid GrayText; border-radius: .45rem; cursor: pointer; }
+button:disabled { cursor: default; }
+button:focus-visible, input:focus-visible { outline: 2px solid #248978; outline-offset: 3px; }
 h1 { font-size: 1.8rem; margin-block: .4rem; }
 h2 { font-size: 1.15rem; }
 header { border-bottom: 1px solid GrayText; padding-bottom: 1rem; }
@@ -25,7 +28,7 @@ input { font: inherit; padding: .55rem; width: min(100%, 18rem); box-sizing: bor
 <body>
 <header>
   <span class="brand">ECHO SAMPLE STORE</span>
-  <h1>Orders and account</h1>
+  <h1>Your account</h1>
   <p>Use the prefilled demo credentials to see account traffic, token refresh, and order activity in ECHO.</p>
 </header>
 <section aria-labelledby="account-title">
@@ -44,6 +47,7 @@ input { font: inherit; padding: .55rem; width: min(100%, 18rem); box-sizing: bor
     <div class="controls">
       <button id="load-orders" class="primary">Load orders</button>
       <button id="refresh-session">Refresh session</button>
+      <button id="check-session">Check session cookie</button>
       <button id="expire-session">Try expired token</button>
       <button id="sign-out">Sign out</button>
     </div>

@@ -13,6 +13,8 @@ final class InspectionEntry {
   late final String? socketEventName =
       event.socketEventName ?? _socketEventName(event);
 
+  bool get mocked => event.mocked || (request?.mocked ?? false);
+  bool get isLog => event.isAppLog;
   bool get isHttp => event.isHttpExchange;
   bool get pending => isHttp && event.phase == NetworkPhase.request;
   bool get cancelled => event.phase == NetworkPhase.cancelled;
@@ -25,6 +27,7 @@ final class InspectionEntry {
   bool get failed =>
       !cancelled &&
       (event.phase == NetworkPhase.error ||
+          isLog && event.label == EchoLogLevel.error.label ||
           event.graphQlOutcome == GraphQlOutcome.failure ||
           (event.statusCode ?? 0) >= 400);
   NetworkEvent? get result => isHttp && !pending ? event : null;
@@ -36,8 +39,9 @@ final class InspectionEntry {
           : event.time.subtract(event.elapsed!));
   Duration? get duration => event.elapsed;
   int get session => event.session;
+  NetworkPlatform? get platform => event.platform ?? request?.platform;
   NetworkTrace? get trace => event.trace ?? request?.trace;
-  Uri? get uri => Uri.tryParse(event.url ?? request?.url ?? '');
+  late final Uri? uri = Uri.tryParse(event.url ?? request?.url ?? '');
   String get path {
     final value = uri?.path;
     if (value == null || value.isEmpty) {
@@ -107,6 +111,8 @@ String? capturedBodySize(NetworkEvent? event) {
 /// Live and imported timelines share this projection and retain the original
 /// request position when a result arrives. Streaming responses can publish
 /// headers first, followed by a later cancellation or failure for that call.
+/// Rows are reused until their events change, so socket names, parsed URLs, and
+/// search results are computed once instead of on every live update.
 List<InspectionEntry> buildInspectionEntries(List<NetworkEvent> events) {
   final entries = <InspectionEntry>[];
   final exchanges = <int, int>{};
@@ -114,15 +120,23 @@ List<InspectionEntry> buildInspectionEntries(List<NetworkEvent> events) {
     if (event.isHttpExchange) {
       if (event.phase != NetworkPhase.request) {
         if (exchanges[event.session] case final index?) {
-          entries[index] = InspectionEntry(event, request: entries[index].sent);
+          entries[index] = _entryFor(event, request: entries[index].sent);
           continue;
         }
       }
       exchanges[event.session] = entries.length;
     }
-    entries.add(InspectionEntry(event));
+    entries.add(_entryFor(event));
   }
   return entries;
+}
+
+final _entries = Expando<InspectionEntry>();
+
+InspectionEntry _entryFor(NetworkEvent event, {NetworkEvent? request}) {
+  final existing = _entries[event];
+  if (existing != null && identical(existing.request, request)) return existing;
+  return _entries[event] = InspectionEntry(event, request: request);
 }
 
 String phaseLabel(NetworkPhase phase) => switch (phase) {

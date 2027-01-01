@@ -7,7 +7,7 @@ import 'dialogs/clear_traffic_dialog.dart';
 import 'enums/inspector_panel.dart';
 import 'enums/launcher_action.dart';
 import 'inspector_workspace.dart';
-import 'models/inspection_entry.dart';
+import 'models/unseen_failures.dart';
 import 'widgets/inspector_launcher.dart';
 import 'widgets/launcher_actions.dart';
 
@@ -24,7 +24,7 @@ class EchoInspectorOverlay extends StatefulWidget {
     required this.inspector,
     required this.navigatorKey,
     required this.child,
-    this.alignment = AlignmentDirectional.bottomEnd,
+    this.alignment = AlignmentDirectional.centerEnd,
     this.showWhenEmpty = true,
   });
 
@@ -69,6 +69,8 @@ class _EchoInspectorOverlayState extends State<EchoInspectorOverlay> {
     unawaited(route.completed.whenComplete(selectedPanel.dispose));
     await popped;
     if (identical(_inspectorRoute, route)) _inspectorRoute = null;
+    UnseenFailures.of(inspector).markSeen(inspector);
+    if (mounted) setState(() {});
   }
 
   Future<void> _showActions(Alignment alignment) async {
@@ -123,60 +125,73 @@ class _EchoInspectorOverlayState extends State<EchoInspectorOverlay> {
 
   @override
   Widget build(BuildContext context) => Stack(
-    fit: StackFit.expand,
-    children: [
-      widget.child,
-      Positioned.fill(
-        child: SafeArea(
-          minimum: const EdgeInsets.all(16),
-          child: ListenableBuilder(
-            listenable: widget.inspector,
-            builder: (context, _) {
-              final inspector = widget.inspector;
-              if (!inspector.showOverlayBubble ||
-                  !inspector.isCapturing ||
-                  _showingActions) {
-                return const SizedBox.shrink();
-              }
-              final total = buildInspectionEntries(inspector.events).length;
-              if (total == 0 && !widget.showWhenEmpty) {
-                return const SizedBox.shrink();
-              }
-              return LayoutBuilder(
-                builder: (context, constraints) {
-                  final position =
-                      _dragPosition ??
-                      widget.alignment.resolve(Directionality.of(context));
-                  return Align(
-                    alignment: position,
-                    child: Builder(
-                      builder: (launcherContext) => GestureDetector(
-                        onPanUpdate: (details) {
-                          final size = launcherContext.size!;
-                          _move(
-                            _dragPosition ?? position,
-                            details.delta,
-                            Size(
-                              constraints.maxWidth - size.width,
-                              constraints.maxHeight - size.height,
+        fit: StackFit.expand,
+        children: [
+          widget.child,
+          Positioned.fill(
+            child: SafeArea(
+              minimum: const EdgeInsets.all(16),
+              child: ListenableBuilder(
+                listenable: Listenable.merge([
+                  widget.inspector,
+                  widget.inspector.breakpoints,
+                ]),
+                builder: (context, _) {
+                  final inspector = widget.inspector;
+                  if (!inspector.showOverlayBubble ||
+                      !inspector.isCapturing ||
+                      _showingActions) {
+                    return const SizedBox.shrink();
+                  }
+                  final total = inspector.entryCount;
+                  final paused = inspector.breakpoints.paused.length;
+                  final failures = UnseenFailures.of(inspector);
+                  if (_inspectorRoute?.isActive ?? false) {
+                    failures.markSeen(inspector);
+                  }
+                  final hasFailure = failures.check(inspector);
+                  if (total == 0 &&
+                      paused == 0 &&
+                      !hasFailure &&
+                      !widget.showWhenEmpty) {
+                    return const SizedBox.shrink();
+                  }
+                  return LayoutBuilder(
+                    builder: (context, constraints) {
+                      final position = _dragPosition ??
+                          widget.alignment.resolve(Directionality.of(context));
+                      return Align(
+                        alignment: position,
+                        child: Builder(
+                          builder: (launcherContext) => GestureDetector(
+                            onPanUpdate: (details) {
+                              final size = launcherContext.size!;
+                              _move(
+                                _dragPosition ?? position,
+                                details.delta,
+                                Size(
+                                  constraints.maxWidth - size.width,
+                                  constraints.maxHeight - size.height,
+                                ),
+                              );
+                            },
+                            child: InspectorLauncher(
+                              total: total,
+                              hasFailure: hasFailure,
+                              paused: paused,
+                              onTap: _open,
+                              onLongPress: () =>
+                                  _showActions(_dragPosition ?? position),
                             ),
-                          );
-                        },
-                        child: InspectorLauncher(
-                          total: total,
-                          onTap: _open,
-                          onLongPress: () =>
-                              _showActions(_dragPosition ?? position),
+                          ),
                         ),
-                      ),
-                    ),
+                      );
+                    },
                   );
                 },
-              );
-            },
+              ),
+            ),
           ),
-        ),
-      ),
-    ],
-  );
+        ],
+      );
 }

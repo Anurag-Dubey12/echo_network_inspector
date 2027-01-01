@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../inspector_theme.dart';
+
 import '../models/inspection_entry.dart';
 import 'entry_tile.dart';
 
@@ -28,7 +30,6 @@ class CaptureWaterfall extends StatelessWidget {
             (row.duration?.inMicroseconds ?? 0),
       ),
     );
-    final colors = Theme.of(context).colorScheme;
     return Column(
       children: [
         Padding(
@@ -81,7 +82,7 @@ class CaptureWaterfall extends StatelessWidget {
                             return Container(
                               height: 16,
                               decoration: BoxDecoration(
-                                color: colors.surfaceContainerHigh,
+                                color: inspectorSurfaceHigh(context),
                                 borderRadius: BorderRadius.circular(8),
                               ),
                               child: Stack(

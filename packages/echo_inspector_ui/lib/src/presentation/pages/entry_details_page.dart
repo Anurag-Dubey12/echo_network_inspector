@@ -1,19 +1,24 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'package:echo_inspector_core/diagnostics.dart';
 import 'package:echo_inspector_core/echo_inspector_core.dart';
 import '../../infrastructure/capture_report.dart';
 import '../enums/timeline_selection.dart';
 import '../models/activity_query.dart';
 import '../models/inspection_entry.dart';
+import '../models/mock_draft.dart';
 import '../widgets/entry_details/entry_details_fields.dart';
 import '../widgets/entry_details/entry_details_heading.dart';
 import '../widgets/entry_details/entry_details_scroll.dart';
 import '../widgets/entry_details/no_body_preview.dart';
 import '../widgets/entry_tile.dart';
+import '../widgets/image_preview.dart';
 import '../widgets/payload_browser.dart';
 import '../widgets/replay_call_button.dart';
 import '../widgets/share_capture_button.dart';
+import 'breakpoint_editor_page.dart';
+import 'mock_editor_page.dart';
 
 class EntryDetailsPage extends StatelessWidget {
   const EntryDetailsPage({
@@ -31,10 +36,12 @@ class EntryDetailsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final event = entry.event;
     final showPayload = !entry.isHttp && _hasBody(event);
+    final showError = entry.failed && !entry.isLog;
     return DefaultTabController(
-      length: 1 +
-          (entry.isHttp ? 2 : (showPayload ? 1 : 0)) +
-          (entry.failed ? 1 : 0),
+      length:
+          1 + (entry.isHttp ? 2 : (showPayload ? 1 : 0)) + (showError ? 1 : 0),
+      // The message is what a log is for, so open it first.
+      initialIndex: entry.isLog && showPayload ? 1 : 0,
       child: Scaffold(
         appBar: AppBar(
           title: Text(
@@ -60,8 +67,8 @@ class EntryDetailsPage extends StatelessWidget {
                 const Tab(text: 'Request'),
                 const Tab(text: 'Response'),
               ],
-              if (showPayload) const Tab(text: 'Payload'),
-              if (entry.failed) const Tab(text: 'Error'),
+              if (showPayload) Tab(text: entry.isLog ? 'Message' : 'Payload'),
+              if (showError) const Tab(text: 'Error'),
             ],
           ),
         ),
@@ -75,9 +82,10 @@ class EntryDetailsPage extends StatelessWidget {
               ],
               if (showPayload)
                 EntryDetailsScroll(
-                  children: [_payloadPreview(context, event)],
+                  payload: _payloadPreview(context, event),
+                  children: const [],
                 ),
-              if (entry.failed)
+              if (showError)
                 EntryDetailsScroll(
                   children: [
                     EntryDetailsFields(
@@ -100,24 +108,49 @@ class EntryDetailsPage extends StatelessWidget {
     final event = entry.event;
     final request = entry.sent;
     final liveInspector = inspector;
+    final curl = request == null ? null : buildEchoCurl(request);
     return [
-      if (!entry.pending &&
-          request != null &&
-          liveInspector != null &&
-          liveInspector.prepareReplay(request) != null)
-        Align(
-          alignment: Alignment.centerLeft,
-          child: ReplayCallButton(inspector: liveInspector, request: request),
-        ),
-      if (entry.trace != null)
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: TextButton.icon(
-            onPressed: () => Navigator.pop(context, TimelineSelection.flow),
-            icon: const Icon(Icons.filter_alt_outlined, size: 18),
-            label: const Text('View this flow'),
-          ),
-        ),
+      Wrap(
+        children: [
+          if (!entry.pending &&
+              request != null &&
+              liveInspector != null &&
+              liveInspector.prepareReplay(request) != null)
+            ReplayCallButton(inspector: liveInspector, request: request),
+          if (curl != null)
+            TextButton.icon(
+              onPressed: () => _copy(
+                context,
+                curl.command,
+                curl.bodyOmitted
+                    ? 'cURL copied without the request body'
+                    : 'cURL copied',
+              ),
+              icon: const Icon(Icons.terminal, size: 18),
+              label: const Text('Copy cURL'),
+            ),
+          if (liveInspector != null &&
+              liveInspector.isCapturing &&
+              canMock(entry)) ...[
+            TextButton.icon(
+              onPressed: () => _mock(context, liveInspector),
+              icon: const Icon(Icons.theater_comedy_outlined, size: 18),
+              label: const Text('Mock this call'),
+            ),
+            TextButton.icon(
+              onPressed: () => _addBreakpoint(context, liveInspector),
+              icon: const Icon(Icons.pause_circle_outline, size: 18),
+              label: const Text('Pause next time'),
+            ),
+          ],
+          if (entry.trace != null)
+            TextButton.icon(
+              onPressed: () => Navigator.pop(context, TimelineSelection.flow),
+              icon: const Icon(Icons.filter_alt_outlined, size: 18),
+              label: const Text('View this flow'),
+            ),
+        ],
+      ),
       EntryDetailsFields(
         statusColor: entryAccent(context, entry),
         values: {
@@ -144,13 +177,16 @@ class EntryDetailsPage extends StatelessWidget {
           },
           if ((entry.sent?.client ?? event.client) case final value?)
             'Client': value,
-          'Protocol': event.protocol.displayName,
+          if (entry.platform case final platform?)
+            'Platform': platform.displayName,
+          if (entry.mocked) 'Mocked by ECHO': 'Yes',
+          if (!entry.isLog) 'Protocol': event.protocol.displayName,
           if (entry.trace case final flow?) 'Flow': flow.label,
           if (event.protocol == NetworkProtocol.graphQl && !entry.pending) ...{
             if (event.statusCode case final status?) 'HTTP status': '$status',
             'GraphQL outcome': graphQlOutcomeLabel(event.graphQlOutcome),
           },
-          if (event.source != NetworkSource.http)
+          if (event.source != NetworkSource.http && !entry.isLog)
             'Source': sourceLabel(event.source),
           if (entry.usesTls case final secure?)
             'Transport': secure ? 'Encrypted' : 'Unencrypted',
@@ -173,13 +209,18 @@ class EntryDetailsPage extends StatelessWidget {
   }
 
   Widget _httpCapturePanel(BuildContext context, NetworkEvent? event) {
+    final image = event == null ? null : inspector?.imageForDisplay(event);
+    final hasBody = image == null && _hasBody(event);
     return EntryDetailsScroll(
+      payload: hasBody ? _payloadPreview(context, event!) : null,
       children: [
         ..._captureFields(context, event),
-        if (_hasBody(event)) ...[
-          const EntryDetailsHeading('Body preview'),
-          _payloadPreview(context, event!),
-        ] else
+        if (image != null) ...[
+          const EntryDetailsHeading('Image preview'),
+          ImagePreview(bytes: image),
+        ] else if (hasBody)
+          const EntryDetailsHeading('Body preview')
+        else
           const NoBodyPreview(),
       ],
     );
@@ -189,7 +230,55 @@ class EntryDetailsPage extends StatelessWidget {
       PayloadBrowser(
         payload: inspector?.payloadForDisplay(event) ?? event.payload!,
         onCopy: () => _copyReport(context),
+        // Copies leave the app, so they use the redacted capture.
+        onCopyBody: () => _copy(context, event.payload!, 'Body copied'),
       );
+
+  Future<void> _mock(
+    BuildContext context,
+    EchoNetworkInspector inspector,
+  ) async {
+    final draft = draftMock(entry, inspector);
+    final saved = await openMockEditor(
+      context,
+      inspector.mocks,
+      draft: draft.mock,
+      notice: draft.notice,
+    );
+    if (saved && context.mounted) {
+      _notify(context, 'Mock active for matching calls');
+    }
+  }
+
+  Future<void> _addBreakpoint(
+    BuildContext context,
+    EchoNetworkInspector inspector,
+  ) async {
+    final saved = await openBreakpointEditor(
+      context,
+      inspector.breakpoints,
+      draft: EchoBreakpoint(
+        url: entryEndpoint(entry),
+        method: entry.event.label,
+      ),
+    );
+    if (saved && context.mounted) {
+      _notify(context, 'The next matching call will pause');
+    }
+  }
+
+  Future<void> _copy(BuildContext context, String text, String message) async {
+    try {
+      await Clipboard.setData(ClipboardData(text: text));
+    } on PlatformException {
+      message = 'Could not copy to the clipboard';
+    }
+    if (context.mounted) _notify(context, message);
+  }
+
+  void _notify(BuildContext context, String message) =>
+      ScaffoldMessenger.maybeOf(context)
+          ?.showSnackBar(SnackBar(content: Text(message)));
 
   Future<void> _copyReport(BuildContext context) async {
     final events = entry.isHttp ? sessionEvents() : [entry.event];

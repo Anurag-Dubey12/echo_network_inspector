@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
@@ -22,6 +23,15 @@ class InspectorHttpClient extends http.BaseClient {
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     if (!inspector.isCapturing) return _client.send(request);
 
+    var edited = false;
+    EchoMock? replacement;
+    if (inspector.shouldPause(
+        EchoPauseStage.request, request.method, request.url)) {
+      final decision = await _pauseRequest(request);
+      edited = decision.edited;
+      if (decision.fail) replacement = EchoMock.connectionError(url: '*');
+    }
+
     final session = inspector.beginCaptureSession();
     final stopwatch = Stopwatch()..start();
     final body = request is http.Request ? request.bodyBytes : null;
@@ -33,6 +43,16 @@ class InspectorHttpClient extends http.BaseClient {
       inspector.maxPayloadBytes,
     );
     final uri = httpCaptureUri(request.url, requestProtocol);
+    final preview =
+        httpRequestPreview(body, requestProtocol, inspector.maxPayloadBytes);
+    final mock = replacement ??
+        inspector.mockFor(
+          request.method,
+          request.url,
+          operation: requestProtocol == NetworkProtocol.graphQl
+              ? graphQlOperation(preview)
+              : null,
+        );
     inspector.record(
       session: session.id,
       trace: session.trace,
@@ -44,12 +64,9 @@ class InspectorHttpClient extends http.BaseClient {
       uri: uri,
       headers: request.headers,
       protocol: requestProtocol,
-      payload: httpRequestPreview(
-        body,
-        requestProtocol,
-        inspector.maxPayloadBytes,
-      ),
+      payload: preview,
       contentType: requestContentType,
+      mocked: edited || mock != null,
     );
 
     Duration? sseHeadersElapsed;
@@ -66,7 +83,11 @@ class InspectorHttpClient extends http.BaseClient {
       final resultPhase = phase ??
           switch (error) {
             null => NetworkPhase.response,
-            http.RequestAbortedException() => NetworkPhase.cancelled,
+            // Current package:http versions report aborts through ClientException.
+            http.ClientException(
+              message: 'Request aborted by `abortTrigger`'
+            ) =>
+              NetworkPhase.cancelled,
             _ => NetworkPhase.error,
           };
       final elapsed = stopwatch.elapsed;
@@ -93,12 +114,25 @@ class InspectorHttpClient extends http.BaseClient {
         contentType: responseContentType,
         details: error?.runtimeType.toString(),
         payload: payload,
+        mocked: edited || mock != null,
       );
     }
 
-    final http.StreamedResponse response;
+    http.StreamedResponse response;
     try {
-      response = await _client.send(request);
+      response = mock == null
+          ? await _client.send(request)
+          : await _sendMock(request, mock);
+      if (inspector.shouldPause(
+              EchoPauseStage.response, request.method, request.url) &&
+          httpResponseProtocol(_contentType(response.headers)) !=
+              NetworkProtocol.serverSentEvents) {
+        final result = await _pauseResponse(request, response, stopwatch);
+        edited = edited || result.edited;
+        response = result.response ??
+            (throw http.ClientException(
+                'Stopped at an ECHO breakpoint.', request.url));
+      }
     } catch (error) {
       recordResult(null, error: error);
       rethrow;
@@ -136,6 +170,7 @@ class InspectorHttpClient extends http.BaseClient {
 
     final bytes = BytesBuilder();
     var size = 0;
+    final limit = inspector.maxPayloadBytes;
     var settled = false;
     final stream = response.stream.transform(
       StreamTransformer<List<int>, List<int>>.fromHandlers(
@@ -143,9 +178,7 @@ class InspectorHttpClient extends http.BaseClient {
           size += chunk.length;
           if (!settled && decoder != null) {
             decoder.add(chunk);
-          } else if (inspectBody &&
-              !settled &&
-              size <= inspector.maxPayloadBytes) {
+          } else if (inspectBody && !settled && (limit == 0 || size <= limit)) {
             bytes.add(chunk);
           } else if (bytes.isNotEmpty) {
             bytes.clear();
@@ -173,7 +206,7 @@ class InspectorHttpClient extends http.BaseClient {
               bodyBytes: size,
               payload: !inspectBody
                   ? null
-                  : size <= inspector.maxPayloadBytes
+                  : (limit == 0 || size <= limit)
                       ? bytes.takeBytes()
                       : {
                           'bodyBytes': size,
@@ -209,6 +242,115 @@ class InspectorHttpClient extends http.BaseClient {
       isRedirect: response.isRedirect,
       persistentConnection: response.persistentConnection,
       reasonPhrase: response.reasonPhrase,
+    );
+  }
+
+  Future<EchoPauseDecision> _pauseRequest(http.BaseRequest request) async {
+    final body = request is http.Request ? _text(request.bodyBytes) : null;
+    final decision = await inspector.pauseCall(
+      stage: EchoPauseStage.request,
+      method: request.method,
+      uri: request.url,
+      headers: {...request.headers},
+      body: body,
+    );
+    _applyHeaders(request.headers, decision);
+    if (decision.body case final text? when request is http.Request) {
+      request.bodyBytes = utf8.encode(text);
+    }
+    return decision;
+  }
+
+  /// The response is null when the person chose to fail the call.
+  Future<({http.StreamedResponse? response, bool edited})> _pauseResponse(
+    http.BaseRequest request,
+    http.StreamedResponse response,
+    Stopwatch stopwatch,
+  ) async {
+    var bytes = await response.stream.toBytes();
+    // The wait belongs to the person, so keep it out of the call's timing.
+    stopwatch.stop();
+    final decision = await inspector.pauseCall(
+      stage: EchoPauseStage.response,
+      method: request.method,
+      uri: request.url,
+      headers: response.headers,
+      body: _text(bytes),
+      statusCode: response.statusCode,
+    );
+    stopwatch.start();
+    if (decision.fail) return (response: null, edited: true);
+    final headers = {...response.headers};
+    _applyHeaders(headers, decision);
+    if (decision.body case final text?) {
+      bytes = utf8.encode(text);
+      headers
+        ..remove('content-length')
+        ..remove('content-encoding');
+    }
+    final result = http.StreamedResponse(
+      http.ByteStream.fromBytes(bytes),
+      decision.statusCode ?? response.statusCode,
+      contentLength: bytes.length,
+      request: response.request,
+      headers: headers,
+      isRedirect: response.isRedirect,
+      persistentConnection: response.persistentConnection,
+      reasonPhrase: decision.statusCode == null ? response.reasonPhrase : null,
+    );
+    return (
+      response: switch (response) {
+        http.BaseResponseWithUrl(:final url) =>
+          StreamedResponseWithUrl(result.stream, result, url),
+        _ => result,
+      },
+      edited: decision.edited,
+    );
+  }
+
+  static void _applyHeaders(
+    Map<String, String> headers,
+    EchoPauseDecision decision,
+  ) {
+    for (final MapEntry(:key, :value) in decision.headers.entries) {
+      if (value == null) {
+        headers.remove(key);
+      } else {
+        headers[key] = value;
+      }
+    }
+  }
+
+  /// Returns null for binary data, which cannot be edited as text.
+  static String? _text(List<int> bytes) {
+    try {
+      return utf8.decode(bytes);
+    } on FormatException {
+      return null;
+    }
+  }
+
+  Future<http.StreamedResponse> _sendMock(
+    http.BaseRequest request,
+    EchoMock mock,
+  ) async {
+    if (mock.delay > Duration.zero) await Future<void>.delayed(mock.delay);
+    if (mock.outcome == EchoMockOutcome.latency) return _client.send(request);
+
+    // Consume the body so streamed uploads finish as they would on a socket.
+    await request.finalize().drain<void>();
+    if (mock.outcome == EchoMockOutcome.connectionError) {
+      throw http.ClientException('Simulated by an ECHO mock.', request.url);
+    }
+    return http.StreamedResponse(
+      http.ByteStream.fromBytes(mock.bodyBytes),
+      mock.statusCode,
+      contentLength: mock.bodyBytes.length,
+      request: request,
+      headers: {
+        for (final header in mock.headers.entries)
+          header.key.toLowerCase(): header.value,
+      },
     );
   }
 

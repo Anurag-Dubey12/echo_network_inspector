@@ -2,11 +2,15 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'package:echo_inspector_core/adapter_support.dart' show runOnEvents;
 import 'package:echo_inspector_core/echo_inspector_core.dart';
 import 'package:echo_inspector_core/diagnostics.dart';
 import '../../infrastructure/capture_report.dart';
 import '../../infrastructure/capture_share.dart';
 import '../enums/capture_share_action.dart';
+
+String _encodePretty(List<NetworkEvent> events) =>
+    encodeEchoTrace(events, pretty: true);
 
 class ShareCaptureButton extends StatefulWidget {
   const ShareCaptureButton({
@@ -15,12 +19,14 @@ class ShareCaptureButton extends StatefulWidget {
     required this.fileName,
     required this.label,
     this.jsonFileLabel = 'Share JSON file',
+    this.onOpenCapture,
   });
 
   final List<NetworkEvent> Function() events;
   final String fileName;
   final String label;
   final String jsonFileLabel;
+  final Future<void> Function()? onOpenCapture;
 
   @override
   State<ShareCaptureButton> createState() => _ShareCaptureButtonState();
@@ -61,6 +67,11 @@ class _ShareCaptureButtonState extends State<ShareCaptureButton> {
             value: CaptureShareAction.copyReport,
             child: Text('Copy report'),
           ),
+          if (widget.onOpenCapture != null)
+            const PopupMenuItem(
+              value: CaptureShareAction.openCapture,
+              child: Text('Open capture'),
+            ),
           const PopupMenuDivider(),
           const PopupMenuItem(
             value: CaptureShareAction.json,
@@ -78,6 +89,10 @@ class _ShareCaptureButtonState extends State<ShareCaptureButton> {
       );
 
   Future<void> _share(CaptureShareAction action) async {
+    if (action == CaptureShareAction.openCapture) {
+      await widget.onOpenCapture?.call();
+      return;
+    }
     final events = widget.events();
     if (events.isEmpty) {
       _notify('Capture some traffic first');
@@ -97,10 +112,10 @@ class _ShareCaptureButtonState extends State<ShareCaptureButton> {
     setState(() => _sharing = true);
     try {
       final content = switch (action) {
-        CaptureShareAction.harFile => encodeEchoHar(events),
+        CaptureShareAction.harFile => await runOnEvents(encodeEchoHar, events),
         CaptureShareAction.json ||
         CaptureShareAction.jsonFile =>
-          encodeEchoTrace(events, pretty: true),
+          await runOnEvents(_encodePretty, events),
         _ => await buildCaptureReport(events),
       };
       if (!mounted) return;

@@ -2,95 +2,108 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
-import 'payload_json_node.dart';
-
+/// Lazily lays out a payload inside the detail tab's scroll view.
 class PayloadBrowser extends StatefulWidget {
-  const PayloadBrowser({super.key, required this.payload, this.onCopy});
+  const PayloadBrowser(
+      {super.key, required this.payload, this.onCopy, this.onCopyBody});
 
   final String payload;
   final VoidCallback? onCopy;
+  final VoidCallback? onCopyBody;
 
   @override
   State<PayloadBrowser> createState() => _PayloadBrowserState();
 }
 
-class _PayloadBrowserState extends State<PayloadBrowser>
-    with SingleTickerProviderStateMixin {
-  late final TabController _tabs;
-  // Expansion and text scrolling must not reuse the route's storage keys.
-  final _treeStorage = PageStorageBucket();
+class _PayloadBrowserState extends State<PayloadBrowser> {
+  static const _chunkLength = 2048;
+  static const _lineBreakLookback = 256;
+  late String _text = _formatPayload(widget.payload);
 
   @override
-  void initState() {
-    super.initState();
-    _tabs = TabController(length: 2, vsync: this);
+  void didUpdateWidget(PayloadBrowser oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.payload != widget.payload) {
+      _text = _formatPayload(widget.payload);
+    }
   }
 
-  @override
-  void dispose() {
-    _tabs.dispose();
-    super.dispose();
+  int _boundary(int offset) {
+    if (offset >= _text.length) return _text.length;
+    if (offset == 0) return 0;
+
+    // Prefer nearby line endings without scanning the whole body on open.
+    final minimum = offset - _lineBreakLookback;
+    for (var index = offset - 1; index >= minimum; index--) {
+      if (_text.codeUnitAt(index) == 0x0a) return index + 1;
+    }
+
+    // Keep surrogate pairs and CRLF line endings together.
+    final unit = _text.codeUnitAt(offset);
+    if ((unit >= 0xdc00 && unit <= 0xdfff) ||
+        (unit == 0x0a && _text.codeUnitAt(offset - 1) == 0x0d)) {
+      return offset - 1;
+    }
+    return offset;
   }
 
   @override
   Widget build(BuildContext context) {
-    Object? decoded;
-    try {
-      decoded = jsonDecode(widget.payload);
-    } on FormatException {
-      // Some events have a text preview or an omission notice.
-    }
-    final structured = decoded is Map || decoded is List;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            if (structured)
-              Expanded(
-                child: TabBar(
-                  controller: _tabs,
-                  isScrollable: true,
-                  tabAlignment: TabAlignment.start,
-                  tabs: const [
-                    Tab(text: 'Formatted'),
-                    Tab(text: 'Tree'),
-                  ],
-                ),
-              )
-            else
-              const Spacer(),
-            if (widget.onCopy != null)
-              IconButton(
-                tooltip: 'Copy payload report',
-                onPressed: widget.onCopy,
-                icon: const Icon(Icons.content_copy, size: 19),
-              ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        if (structured)
-          ListenableBuilder(
-            listenable: _tabs,
-            builder: (context, _) => _tabs.index == 1
-                ? PageStorage(
-                    bucket: _treeStorage,
-                    child: PayloadJsonNode(
-                      name: 'Root',
-                      value: decoded,
-                      depth: 0,
+    final copy = widget.onCopy;
+    final headerCount = copy == null ? 0 : 1;
+    final chunks = (_text.length + _chunkLength - 1) ~/ _chunkLength;
+    return SliverList(
+      delegate: SliverChildBuilderDelegate(
+        (context, index) {
+          if (copy != null && index == 0) {
+            return Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (widget.onCopyBody case final copyBody?)
+                    TextButton(
+                      onPressed: copyBody,
+                      child: const Text('Copy body'),
                     ),
-                  )
-                : _preview(const JsonEncoder.withIndent('  ').convert(decoded)),
-          )
-        else
-          _preview(widget.payload),
-      ],
+                  IconButton(
+                    tooltip: 'Copy payload report',
+                    onPressed: copy,
+                    icon: const Icon(Icons.content_copy, size: 19),
+                  ),
+                ],
+              ),
+            );
+          }
+          final chunk = index - headerCount;
+          final start = _boundary(chunk * _chunkLength);
+          final end = _boundary((chunk + 1) * _chunkLength);
+          // Flutter lays out a trailing newline as an extra empty line.
+          // The next chunk already starts on that line.
+          final endOfText =
+              end < _text.length && _text.codeUnitAt(end - 1) == 0x0a
+                  ? end - (_text.codeUnitAt(end - 2) == 0x0d ? 2 : 1)
+                  : end;
+          return SelectableText(
+            _text.substring(start, endOfText),
+            style: const TextStyle(fontFamily: 'monospace', height: 1.5),
+          );
+        },
+        childCount: chunks + headerCount,
+      ),
     );
   }
 
-  Widget _preview(String text) => SelectableText(
-    text,
-    style: const TextStyle(fontFamily: 'monospace', height: 1.5),
-  );
+  String _formatPayload(String payload) {
+    if (payload.length > 16000) return payload;
+    try {
+      final decoded = jsonDecode(payload);
+      if (decoded is Map || decoded is List) {
+        return const JsonEncoder.withIndent('  ').convert(decoded);
+      }
+    } on FormatException {
+      // Text and capture notices are displayed as stored.
+    }
+    return payload;
+  }
 }
