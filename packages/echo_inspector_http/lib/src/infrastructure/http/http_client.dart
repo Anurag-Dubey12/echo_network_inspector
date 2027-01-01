@@ -66,7 +66,11 @@ class InspectorHttpClient extends http.BaseClient {
       final resultPhase = phase ??
           switch (error) {
             null => NetworkPhase.response,
-            http.RequestAbortedException() => NetworkPhase.cancelled,
+            // Current package:http versions report aborts through ClientException.
+            http.ClientException(
+              message: 'Request aborted by `abortTrigger`'
+            ) =>
+              NetworkPhase.cancelled,
             _ => NetworkPhase.error,
           };
       final elapsed = stopwatch.elapsed;
@@ -136,6 +140,7 @@ class InspectorHttpClient extends http.BaseClient {
 
     final bytes = BytesBuilder();
     var size = 0;
+    final limit = inspector.maxPayloadBytes;
     var settled = false;
     final stream = response.stream.transform(
       StreamTransformer<List<int>, List<int>>.fromHandlers(
@@ -143,9 +148,7 @@ class InspectorHttpClient extends http.BaseClient {
           size += chunk.length;
           if (!settled && decoder != null) {
             decoder.add(chunk);
-          } else if (inspectBody &&
-              !settled &&
-              size <= inspector.maxPayloadBytes) {
+          } else if (inspectBody && !settled && (limit == 0 || size <= limit)) {
             bytes.add(chunk);
           } else if (bytes.isNotEmpty) {
             bytes.clear();
@@ -173,7 +176,7 @@ class InspectorHttpClient extends http.BaseClient {
               bodyBytes: size,
               payload: !inspectBody
                   ? null
-                  : size <= inspector.maxPayloadBytes
+                  : (limit == 0 || size <= limit)
                       ? bytes.takeBytes()
                       : {
                           'bodyBytes': size,

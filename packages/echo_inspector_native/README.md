@@ -1,6 +1,6 @@
 # ECHO Inspector Native
 
-Capture HTTP metadata from Android OkHttp clients and iOS URLSession data tasks your app configures. Install this optional adapter alongside your inspector. It is a separate Flutter plugin for Dart 3.5 and Flutter 3.24 or newer. Android builds use Java 17 and compile against Android API 34 or newer.
+Capture HTTP metadata from Android OkHttp clients and iOS URLSession data tasks your app configures. Install this optional adapter alongside your inspector. It is a separate Flutter plugin for Dart 3.3 and Flutter 3.19 or newer. Android builds use Java 17 and compile against Android API 34 or newer.
 
 ```sh
 flutter pub add echo_inspector_core echo_inspector_native

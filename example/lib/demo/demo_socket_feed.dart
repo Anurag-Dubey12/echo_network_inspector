@@ -8,34 +8,31 @@ import 'package:flutter/foundation.dart';
 
 import 'web_page_host.dart';
 
-/// Owns the sample's Flutter socket and sends one synthetic event per tick.
+/// Owns the sample's Flutter socket and sends events on demand.
 class DemoSocketFeed extends ChangeNotifier {
-  DemoSocketFeed(
-    this._inspector, {
-    this.fixture,
-    this.interval = const Duration(seconds: 3),
-  });
+  DemoSocketFeed(this._inspector, {this.fixture});
 
   static final _publicEcho = Uri.parse('wss://ws.postman-echo.com/raw');
   static const _eventTypes = ['order.updated', 'chat.message', 'stock.changed'];
 
   final EchoNetworkInspector _inspector;
   final Uri? fixture;
-  final Duration interval;
   final _random = Random();
   InspectorWebSocketChannel? _socket;
   StreamSubscription<dynamic>? _subscription;
-  Timer? _timer;
+  bool _connected = false;
   Future<void> Function()? _closeFixture;
   bool _started = false;
   bool _disposed = false;
 
   String status = 'Waiting to connect';
-  bool get connected => _timer?.isActive == true;
+  bool get connected => _connected;
   int sent = 0;
   int received = 0;
   String? lastSent;
   String? lastReceived;
+  final List<({String text, bool sent})> _chat = [];
+  List<({String text, bool sent})> get chat => List.unmodifiable(_chat);
 
   Future<void> start() async {
     if (_started || _disposed) return;
@@ -55,8 +52,8 @@ class DemoSocketFeed extends ChangeNotifier {
       final endpoint = server == null
           ? _publicEcho
           : server
-                .resolve('/ws/events')
-                .replace(scheme: server.scheme == 'https' ? 'wss' : 'ws');
+              .resolve('/ws/events')
+              .replace(scheme: server.scheme == 'https' ? 'wss' : 'ws');
       final socket = _inspector.runInTrace(
         _inspector.createTrace('Live socket demo'),
         () => InspectorWebSocketChannel.connect(_inspector, endpoint),
@@ -64,7 +61,6 @@ class DemoSocketFeed extends ChangeNotifier {
       _socket = socket;
       await socket.ready.timeout(const Duration(seconds: 10));
       if (_disposed) return;
-      _timer = Timer.periodic(interval, (_) => send());
       _subscription = socket.stream.listen(
         _receive,
         onError: (Object _) {
@@ -79,6 +75,7 @@ class DemoSocketFeed extends ChangeNotifier {
         },
         cancelOnError: true,
       );
+      _connected = true;
       _updateStatus('Connected');
     } on Object {
       _finish('Connection failed');
@@ -90,6 +87,27 @@ class DemoSocketFeed extends ChangeNotifier {
     if (!connected) return;
     final id = sent + 1;
     final type = _eventTypes[_random.nextInt(_eventTypes.length)];
+    _sendEvent(type, id, {
+      'reference': _random.nextInt(90000) + 10000,
+      'state': _random.nextBool() ? 'queued' : 'confirmed',
+      'items': [
+        {
+          'sku': 'DEMO-${_random.nextInt(900) + 100}',
+          'quantity': 1 + _random.nextInt(4),
+        },
+      ],
+    });
+  }
+
+  void sendChat(String input) {
+    final text = input.trim();
+    if (!connected || text.isEmpty || text.length > 200) return;
+    if (_sendEvent('chat.message', sent + 1, {'text': text})) {
+      _addChat(text, sent: true);
+    }
+  }
+
+  bool _sendEvent(String type, int id, Map<String, Object> data) {
     final name = '$type.${_random.nextInt(1 << 30).toRadixString(36)}.$id';
     try {
       _socket!.sink.add(
@@ -98,14 +116,7 @@ class DemoSocketFeed extends ChangeNotifier {
           'event': name,
           'timestamp': DateTime.now().toUtc().toIso8601String(),
           'data': {
-            'reference': _random.nextInt(90000) + 10000,
-            'state': _random.nextBool() ? 'queued' : 'confirmed',
-            'items': [
-              {
-                'sku': 'DEMO-${_random.nextInt(900) + 100}',
-                'quantity': 1 + _random.nextInt(4),
-              },
-            ],
+            ...data,
             if (!kIsWeb || fixture != null) 'token': 'demo-socket-token',
           },
         }),
@@ -113,27 +124,41 @@ class DemoSocketFeed extends ChangeNotifier {
       sent = id;
       lastSent = name;
       notifyListeners();
+      return true;
     } on Object {
       _finish('Send failed');
       unawaited(_release());
+      return false;
     }
   }
 
   void _receive(dynamic message) {
     if (_disposed || message is! String) return;
     try {
-      if (jsonDecode(message) case {'event': final String name}) {
+      final payload = jsonDecode(message);
+      if (payload case {'event': final String name}) {
         received++;
         lastReceived = name;
-        notifyListeners();
+        if (payload case {'data': {'text': final String text}}
+            when name.contains('chat.message.')) {
+          _addChat(text, sent: false);
+        } else {
+          notifyListeners();
+        }
       }
     } on FormatException {
       // An echo service may also send unstructured status messages.
     }
   }
 
+  void _addChat(String text, {required bool sent}) {
+    if (_chat.length == 40) _chat.removeAt(0);
+    _chat.add((text: text, sent: sent));
+    notifyListeners();
+  }
+
   void _finish(String value) {
-    _timer?.cancel();
+    _connected = false;
     _updateStatus(value);
   }
 
@@ -146,22 +171,28 @@ class DemoSocketFeed extends ChangeNotifier {
   Future<void> _release() async {
     final socket = _socket;
     final closeFixture = _closeFixture;
+    final subscription = _subscription;
     _socket = null;
     _closeFixture = null;
+    _subscription = null;
     try {
-      await _subscription?.cancel();
+      await subscription?.cancel();
       await socket?.sink.close().timeout(const Duration(seconds: 2));
     } on Object {
       // A peer can close before its shutdown is acknowledged.
     } finally {
       await closeFixture?.call();
+      if (!_disposed) {
+        _started = false;
+        notifyListeners();
+      }
     }
   }
 
   @override
   void dispose() {
     _disposed = true;
-    _timer?.cancel();
+    _connected = false;
     unawaited(_release());
     super.dispose();
   }

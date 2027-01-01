@@ -11,17 +11,18 @@ Future<void> shareEchoCapture(
   required bool asFile,
   Rect? origin,
 }) async {
-  await SharePlus.instance.share(
-    ShareParams(
-      text: asFile ? null : content,
-      subject: 'ECHO Inspector capture',
-      files: asFile
-          ? [XFile.fromData(utf8.encode(content), mimeType: mimeType)]
-          : null,
-      fileNameOverrides: asFile ? [fileName] : null,
-      title: 'ECHO Inspector capture',
+  const subject = 'ECHO Inspector capture';
+  // The static API is available on the Flutter 3.19-compatible plugin release.
+  if (asFile) {
+    // ignore: deprecated_member_use
+    await Share.shareXFiles(
+      [XFile.fromData(utf8.encode(content), mimeType: mimeType)],
+      fileNameOverrides: [fileName],
+      subject: subject,
       sharePositionOrigin: origin,
-      downloadFallbackEnabled: true,
-    ),
-  );
+    );
+  } else {
+    // ignore: deprecated_member_use
+    await Share.share(content, subject: subject, sharePositionOrigin: origin);
+  }
 }

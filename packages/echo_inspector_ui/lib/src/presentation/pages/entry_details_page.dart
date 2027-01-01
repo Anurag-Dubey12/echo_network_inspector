@@ -75,7 +75,8 @@ class EntryDetailsPage extends StatelessWidget {
               ],
               if (showPayload)
                 EntryDetailsScroll(
-                  children: [_payloadPreview(context, event)],
+                  children: const [],
+                  payload: _payloadPreview(context, event),
                 ),
               if (entry.failed)
                 EntryDetailsScroll(
@@ -144,6 +145,8 @@ class EntryDetailsPage extends StatelessWidget {
           },
           if ((entry.sent?.client ?? event.client) case final value?)
             'Client': value,
+          if (entry.platform case final platform?)
+            'Platform': platform.displayName,
           'Protocol': event.protocol.displayName,
           if (entry.trace case final flow?) 'Flow': flow.label,
           if (event.protocol == NetworkProtocol.graphQl && !entry.pending) ...{
@@ -173,15 +176,16 @@ class EntryDetailsPage extends StatelessWidget {
   }
 
   Widget _httpCapturePanel(BuildContext context, NetworkEvent? event) {
+    final hasBody = _hasBody(event);
     return EntryDetailsScroll(
       children: [
         ..._captureFields(context, event),
-        if (_hasBody(event)) ...[
-          const EntryDetailsHeading('Body preview'),
-          _payloadPreview(context, event!),
-        ] else
+        if (hasBody)
+          const EntryDetailsHeading('Body preview')
+        else
           const NoBodyPreview(),
       ],
+      payload: hasBody ? _payloadPreview(context, event!) : null,
     );
   }
 

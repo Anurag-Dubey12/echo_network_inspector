@@ -17,6 +17,7 @@ final class CaptureSanitizer {
         };
 
   final int maxPayloadBytes;
+  bool get _limited => maxPayloadBytes > 0;
   final bool capturePlainText;
   final Set<String> _sensitiveKeys;
 
@@ -126,7 +127,7 @@ final class CaptureSanitizer {
               mediaType.contains('xml'))) {
         return incomplete('[Binary · ${bytes.length} bytes]');
       }
-      if (bytes.length > maxPayloadBytes) {
+      if (_limited && bytes.length > maxPayloadBytes) {
         return incomplete('[Payload exceeds capture limit]');
       }
       return payload(
@@ -137,12 +138,20 @@ final class CaptureSanitizer {
     }
     if (value is String) {
       if (value.isEmpty) return null;
-      if (value.length > maxPayloadBytes ||
-          utf8.encode(value).length > maxPayloadBytes) {
+      if (_limited &&
+          (value.length > maxPayloadBytes ||
+              utf8.encode(value).length > maxPayloadBytes)) {
         return incomplete('[Payload exceeds capture limit]');
       }
       if (mediaType == 'application/x-www-form-urlencoded') {
         try {
+          if (!_limited) {
+            return Uri.splitQueryString(value)
+                .entries
+                .map((entry) =>
+                    '${entry.key}=${_isSensitive(entry.key) ? redactedValue : entry.value}')
+                .join('\n');
+          }
           return incomplete(
             _limit(
               Uri.splitQueryString(value).entries.map((entry) {
@@ -181,12 +190,14 @@ final class CaptureSanitizer {
     }
 
     Object? sanitize(Object? item, int depth) {
-      if (remaining <= 0 || depth > 12) return incomplete('[Truncated]');
+      if (depth > (_limited ? 12 : 64) || _limited && remaining <= 0) {
+        return incomplete('[Truncated]');
+      }
       remaining--;
       if (item is Map) {
         final result = <String, Object?>{};
         for (final entry in item.entries) {
-          if (remaining <= 0) {
+          if (_limited && remaining <= 0) {
             onIncomplete();
             break;
           }
@@ -195,9 +206,9 @@ final class CaptureSanitizer {
             onIncomplete();
             continue;
           }
-          if (key.length > 128) onIncomplete();
+          if (_limited && key.length > 128) onIncomplete();
           remaining -= key.length;
-          result[_limit(key, 128)] = _isSensitive(key)
+          result[_limited ? _limit(key, 128) : key] = _isSensitive(key)
               ? redactedValue
               : sanitize(entry.value, depth + 1);
         }
@@ -206,7 +217,7 @@ final class CaptureSanitizer {
       if (item is List) {
         final result = <Object?>[];
         for (final entry in item) {
-          if (remaining <= 0) {
+          if (_limited && remaining <= 0) {
             onIncomplete();
             break;
           }
@@ -215,7 +226,7 @@ final class CaptureSanitizer {
         return result;
       }
       if (item is String) {
-        if (item.length > remaining) {
+        if (_limited && item.length > remaining) {
           remaining = 0;
           return incomplete('[Truncated]');
         }
@@ -228,8 +239,9 @@ final class CaptureSanitizer {
     }
 
     final json = const JsonEncoder.withIndent('  ').convert(sanitize(value, 0));
-    if (json.length > maxPayloadBytes ||
-        utf8.encode(json).length > maxPayloadBytes) {
+    if (_limited &&
+        (json.length > maxPayloadBytes ||
+            utf8.encode(json).length > maxPayloadBytes)) {
       return incomplete('[Payload exceeds capture limit]');
     }
     return json;

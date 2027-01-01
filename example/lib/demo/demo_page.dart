@@ -124,7 +124,8 @@ class _DemoPageState extends State<DemoPage> {
           DioException(:final response?) => 'HTTP ${response.statusCode}',
           TimeoutException() ||
           DioException(type: DioExceptionType.connectionTimeout) ||
-          DioException(type: DioExceptionType.receiveTimeout) => 'Timed out',
+          DioException(type: DioExceptionType.receiveTimeout) =>
+            'Timed out',
           _ => 'Connection failed',
         };
         if (mounted) setState(() => _results[check.label] = explanation);
@@ -147,19 +148,18 @@ class _DemoPageState extends State<DemoPage> {
   }
 
   Widget _checkTile(_Check check) => ListTile(
-    contentPadding: EdgeInsets.zero,
-    title: Text(check.label),
-    subtitle: Text(_results[check.label] ?? check.service),
-    trailing: TextButton(
-      onPressed: _running ? null : () => _run([check]),
-      child: const Text('Run'),
-    ),
-  );
+        contentPadding: EdgeInsets.zero,
+        title: Text(check.label),
+        subtitle: Text(_results[check.label] ?? check.service),
+        trailing: TextButton(
+          onPressed: _running ? null : () => _run([check]),
+          child: const Text('Run'),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
-    final supportsWebView =
-        !kIsWeb &&
+    final supportsWebView = !kIsWeb &&
         {
           TargetPlatform.android,
           TargetPlatform.iOS,
@@ -205,14 +205,15 @@ class _DemoPageState extends State<DemoPage> {
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   title: Text(_checkout.label),
-                  subtitle: Text(_results[_checkout.label] ?? _checkout.service),
+                  subtitle:
+                      Text(_results[_checkout.label] ?? _checkout.service),
                   trailing: TextButton(
                     onPressed: _running
                         ? null
                         : () => _run(
-                            [_checkout],
-                            checkoutFlow: _inspector.createTrace('Checkout'),
-                          ),
+                              [_checkout],
+                              checkoutFlow: _inspector.createTrace('Checkout'),
+                            ),
                     child: const Text('Run checkout'),
                   ),
                 ),
@@ -223,10 +224,10 @@ class _DemoPageState extends State<DemoPage> {
                       onPressed: _running
                           ? null
                           : () => showEchoNetworkInspector(
-                              context,
-                              _inspector,
-                              flow: flow,
-                            ),
+                                context,
+                                _inspector,
+                                flow: flow,
+                              ),
                       child: const Text('Inspect checkout flow'),
                     ),
                   ),
@@ -239,12 +240,13 @@ class _DemoPageState extends State<DemoPage> {
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.swap_vert),
                   title: const Text('Live socket'),
-                  subtitle: const Text('Automatic events every 3 seconds'),
-                  onTap: () => Navigator.of(context).push<void>(
-                    MaterialPageRoute(
+                  subtitle: const Text('Send a chat message or a sample event'),
+                  onTap: () {
+                    widget.socketFeed.start();
+                    Navigator.of(context).push<void>(MaterialPageRoute(
                       builder: (_) => SocketDemoPage(feed: widget.socketFeed),
-                    ),
-                  ),
+                    ));
+                  },
                   trailing: const Icon(Icons.chevron_right),
                 ),
                 const Divider(height: 1),

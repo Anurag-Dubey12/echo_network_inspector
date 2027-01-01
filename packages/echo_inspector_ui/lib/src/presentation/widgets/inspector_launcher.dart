@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../inspector_theme.dart';
+
 class InspectorLauncher extends StatelessWidget {
   const InspectorLauncher({
     super.key,
@@ -17,7 +19,6 @@ class InspectorLauncher extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
     return Semantics(
       label: 'Open ECHO Inspector',
       value: '$total ${total == 1 ? 'entry' : 'entries'}',
@@ -28,8 +29,9 @@ class InspectorLauncher extends StatelessWidget {
       hint: 'Hold for inspector shortcuts',
       excludeSemantics: true,
       child: Material(
-        color: colors.primaryContainer,
-        shape: const CircleBorder(),
+        color: inspectorAccent,
+        surfaceTintColor: Colors.transparent,
+        shape: const CircleBorder(side: BorderSide(color: inspectorOnAccent)),
         elevation: 2,
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -46,7 +48,7 @@ class InspectorLauncher extends StatelessWidget {
                   child: Text(
                     '$total',
                     style: theme.textTheme.labelMedium?.copyWith(
-                      color: colors.onPrimaryContainer,
+                      color: inspectorOnAccent,
                       fontWeight: FontWeight.w700,
                     ),
                   ),

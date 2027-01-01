@@ -19,11 +19,11 @@ Color entryAccent(BuildContext context, InspectionEntry entry) {
 }
 
 String sourceLabel(NetworkSource source) => switch (source) {
-  NetworkSource.http => 'HTTP',
-  NetworkSource.webSocket => 'WebSocket',
-  NetworkSource.webView => 'WebView',
-  NetworkSource.protocol => 'Other protocols',
-};
+      NetworkSource.http => 'HTTP',
+      NetworkSource.webSocket => 'WebSocket',
+      NetworkSource.webView => 'WebView',
+      NetworkSource.protocol => 'Other protocols',
+    };
 
 /// A compact activity row with the endpoint and outcome visible together.
 class EntryTile extends StatelessWidget {
@@ -39,6 +39,15 @@ class EntryTile extends StatelessWidget {
     final accent = entryAccent(context, entry);
     final event = entry.event;
     final eventName = entry.socketEventName;
+    final tag = switch (event.protocol) {
+      NetworkProtocol.webSocket => '[SOCKET]',
+      _
+          when entry.isHttp &&
+              (entry.platform == NetworkPlatform.web ||
+                  event.source == NetworkSource.webView) =>
+        '[WEB]',
+      _ => null,
+    };
     final title = switch (eventName) {
       final name? => '${phaseLabel(event.phase)} · $name',
       _ when entry.isHttp && entry.path.isNotEmpty =>
@@ -60,14 +69,28 @@ class EntryTile extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: entry.isHttp ? accent : null,
-                    ),
+                  Row(
+                    children: [
+                      if (tag != null) ...[
+                        Text(tag,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: colors.primary,
+                              fontWeight: FontWeight.w700,
+                            )),
+                        const SizedBox(width: 6),
+                      ],
+                      Expanded(
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: entry.isHttp ? accent : null,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 3),
                   if (entry.origin.isNotEmpty)
@@ -111,6 +134,16 @@ class EntryTile extends StatelessWidget {
                     runSpacing: 3,
                     children: [
                       Text(eventTime(entry.start), style: secondary),
+                      if (entry.platform case final platform?)
+                        Text(
+                          [
+                            if ((entry.sent?.client ?? event.client)
+                                case final client?)
+                              client,
+                            platform.displayName,
+                          ].join(' · '),
+                          style: secondary,
+                        ),
                       if (entry.trace case final flow?)
                         Text(
                           'Flow: ${flow.label}',
@@ -120,13 +153,18 @@ class EntryTile extends StatelessWidget {
                         ),
                       if (event.protocol != NetworkProtocol.http ||
                           event.source == NetworkSource.webView)
-                        Text(switch ((event.source, event.protocol)) {
-                          (NetworkSource.webView, NetworkProtocol.http) =>
-                            'WebView',
-                          (NetworkSource.webView, NetworkProtocol.webSocket) =>
-                            'WebView · WebSocket',
-                          _ => event.protocol.displayName,
-                        }, style: secondary),
+                        Text(
+                            switch ((event.source, event.protocol)) {
+                              (NetworkSource.webView, NetworkProtocol.http) =>
+                                'WebView',
+                              (
+                                NetworkSource.webView,
+                                NetworkProtocol.webSocket
+                              ) =>
+                                'WebView · WebSocket',
+                              _ => event.protocol.displayName,
+                            },
+                            style: secondary),
                       if (entry.duration case final duration?)
                         Text(durationLabel(duration), style: secondary),
                       if (sent != null || received != null)

@@ -364,7 +364,7 @@ void main() {
   });
 
   test(
-    'large GraphQL batches preserve redaction and cap preview metadata',
+    'full GraphQL batches preserve redaction with default capture',
     () async {
       final inspector = EchoNetworkInspector();
       final operations = List.generate(
@@ -393,8 +393,8 @@ void main() {
       final request = inspector.events.first;
       expect(request.protocol, NetworkProtocol.graphQl);
       final preview = jsonDecode(request.payload!) as List<dynamic>;
-      expect(preview, hasLength(32));
-      expect(preview.last, {'operationName': 'GetItem31'});
+      expect(preview, hasLength(33));
+      expect(preview.last, {'operationName': 'GetItem32'});
       expect(
         encodeEchoTrace(inspector.events),
         isNot(contains('fixture-inline')),

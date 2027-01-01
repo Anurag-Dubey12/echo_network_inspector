@@ -8,7 +8,7 @@ Share one capture buffer, redaction policy, and trace context across your Flutte
 flutter pub add echo_inspector_core
 ```
 
-Requires Dart 3.5 and Flutter 3.24 or newer.
+Requires Dart 3.3 and Flutter 3.19 or newer.
 
 ## Quick start
 
@@ -25,7 +25,7 @@ void recordOrderUpdate(int orderId) {
 }
 ```
 
-Capture defaults to debug builds. Pass the same inspector to your adapters or record protocol events from your own callbacks. Dispose the inspector after its clients and listeners are finished. Import `package:echo_inspector_core/diagnostics.dart` for JSON snapshot export and import, sanitized HAR export with `encodeEchoHar`, and the debug VM Service integration. `maxEvents` limits retained traffic rows, and each HTTP exchange counts as one row. Read `droppedEntries` to see how many rows were evicted.
+Capture defaults to debug builds. Pass the same inspector to your adapters or record protocol events from your own callbacks. Dispose the inspector after its clients and listeners are finished. Import `package:echo_inspector_core/diagnostics.dart` for JSON snapshot export and import, sanitized HAR export with `encodeEchoHar`, and the debug VM Service integration. `maxEvents` limits retained traffic rows, and each HTTP exchange counts as one row. Read `droppedEntries` to see how many rows were evicted. Supported payloads have no per-body byte limit by default. Set `maxPayloadBytes` to a positive value to cap retained bodies.
 
 ## Floating counter
 

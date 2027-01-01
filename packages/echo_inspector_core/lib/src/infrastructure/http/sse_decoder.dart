@@ -40,7 +40,9 @@ final class SseDecoder {
                     _line[1] == 187 &&
                     _line[2] == 191)) {
           _commentLine = true;
-        } else if (_line.length <= limit || _firstLine && _line.length < 3) {
+        } else if (limit == 0 ||
+            _line.length <= limit ||
+            _firstLine && _line.length < 3) {
           _line.add(byte);
         }
       }
@@ -64,7 +66,7 @@ final class SseDecoder {
       _firstLine = false;
       return;
     }
-    if (_line.length > limit) {
+    if (limit > 0 && _line.length > limit) {
       _overflow = true;
       _line.clear();
       _firstLine = false;
@@ -85,7 +87,7 @@ final class SseDecoder {
       _name = value;
     } else if (field == 'data') {
       _size += byteLength + 1;
-      if (_size > limit) {
+      if (limit > 0 && _size > limit) {
         _overflow = true;
         return;
       }

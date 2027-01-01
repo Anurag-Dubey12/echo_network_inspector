@@ -15,12 +15,14 @@ class ShareCaptureButton extends StatefulWidget {
     required this.fileName,
     required this.label,
     this.jsonFileLabel = 'Share JSON file',
+    this.onOpenCapture,
   });
 
   final List<NetworkEvent> Function() events;
   final String fileName;
   final String label;
   final String jsonFileLabel;
+  final Future<void> Function()? onOpenCapture;
 
   @override
   State<ShareCaptureButton> createState() => _ShareCaptureButtonState();
@@ -61,6 +63,11 @@ class _ShareCaptureButtonState extends State<ShareCaptureButton> {
             value: CaptureShareAction.copyReport,
             child: Text('Copy report'),
           ),
+          if (widget.onOpenCapture != null)
+            const PopupMenuItem(
+              value: CaptureShareAction.openCapture,
+              child: Text('Open capture'),
+            ),
           const PopupMenuDivider(),
           const PopupMenuItem(
             value: CaptureShareAction.json,
@@ -78,6 +85,10 @@ class _ShareCaptureButtonState extends State<ShareCaptureButton> {
       );
 
   Future<void> _share(CaptureShareAction action) async {
+    if (action == CaptureShareAction.openCapture) {
+      await widget.onOpenCapture?.call();
+      return;
+    }
     final events = widget.events();
     if (events.isEmpty) {
       _notify('Capture some traffic first');

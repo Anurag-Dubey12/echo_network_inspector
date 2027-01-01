@@ -1,3 +1,19 @@
+## 0.6.1
+
+- Show headers and large payloads in one continuous scroll with lazy rendering.
+
+## 0.6.0
+
+- Capture supported payloads without a per-body byte limit by default. Set a positive `maxPayloadBytes` to cap body retention.
+
+## 0.5.0
+
+- Declare Flutter 3.19 and Dart 3.3 as the minimum SDKs across the package family.
+- Label web calls and socket events in Traffic. Filter browser captures with `platform:web` and preserve the platform when sharing or reopening JSON.
+- Allow full supported live payload capture with `maxPayloadBytes: 0` and browse large bodies by page.
+- Center the floating counter along the trailing edge and show request and response bodies in a single formatted view.
+- Add a Fake Store API example with WebView account flows and on-demand socket chat, plus a GoRouter example that captures a 401 before logout.
+
 ## 0.4.3
 
 - Add a single sensitive-value display setting and branded copy reports.

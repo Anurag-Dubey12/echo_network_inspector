@@ -36,6 +36,7 @@ final class InspectionEntry {
           : event.time.subtract(event.elapsed!));
   Duration? get duration => event.elapsed;
   int get session => event.session;
+  NetworkPlatform? get platform => event.platform ?? request?.platform;
   NetworkTrace? get trace => event.trace ?? request?.trace;
   Uri? get uri => Uri.tryParse(event.url ?? request?.url ?? '');
   String get path {

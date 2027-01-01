@@ -6,6 +6,7 @@ export 'src/application/inspector.dart'
 export 'src/domain/echo_history_store.dart';
 export 'src/domain/echo_replay_request.dart';
 export 'src/domain/enums/network_phase.dart' show NetworkPhase;
+export 'src/domain/enums/network_platform.dart' show NetworkPlatform;
 export 'src/domain/enums/graphql_outcome.dart' show GraphQlOutcome;
 export 'src/domain/enums/network_protocol.dart' show NetworkProtocol;
 export 'src/domain/enums/network_source.dart' show NetworkSource;

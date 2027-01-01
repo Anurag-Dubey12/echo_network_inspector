@@ -19,7 +19,11 @@ Future<void> handleDemoSocket(HttpRequest request) async {
         jsonEncode({
           'id': event.id,
           'event': 'server.${event.name}',
-          'data': {'received': true},
+          'data': {
+            'received': true,
+            if (event.text case final text?)
+              'text': 'Store support received: $text',
+          },
         }),
       );
     }
@@ -32,15 +36,26 @@ Future<void> handleDemoSocket(HttpRequest request) async {
   }
 }
 
-({int id, String name})? _decodeEvent(Object? message) {
+({int id, String name, String? text})? _decodeEvent(Object? message) {
   if (message is! String || message.length > 2048) return null;
   try {
     final data = jsonDecode(message);
-    if (data case {
-      'id': final int id,
-      'event': final String name,
-    } when _eventName.hasMatch(name)) {
-      return (id: id, name: name);
+    if (data
+        case {
+          'id': final num id,
+          'event': final String name,
+        }
+        when id >= 0 &&
+            id <= 0x7fffffff &&
+            id == id.toInt() &&
+            _eventName.hasMatch(name)) {
+      final text = switch (data) {
+        {'data': {'text': final String value}}
+            when name.startsWith('chat.message.') && value.length <= 200 =>
+          value,
+        _ => null,
+      };
+      return (id: id.toInt(), name: name, text: text);
     }
   } on FormatException {
     return null;
