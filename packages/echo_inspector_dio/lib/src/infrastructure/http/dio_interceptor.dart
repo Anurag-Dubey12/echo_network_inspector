@@ -1,11 +1,14 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 
 import 'package:echo_inspector_core/echo_inspector_core.dart';
 import 'package:echo_inspector_core/adapter_support.dart';
+
+import 'dio_mock_data.dart';
+import 'dio_request_capture.dart';
+import 'editable_body.dart';
 
 /// Observes Dio requests and responses for every HTTP method.
 ///
@@ -47,7 +50,8 @@ class InspectorDioInterceptor extends Interceptor {
     }
     final session = inspector.beginCaptureSession();
     final uri = options.uri;
-    final (protocol, payload) = _requestCapture(options, uri);
+    final (protocol, payload) =
+        dioRequestCapture(options, uri, inspector.maxPayloadBytes);
     final mock = replacement ??
         inspector.mockFor(
           options.method,
@@ -101,7 +105,7 @@ class InspectorDioInterceptor extends Interceptor {
         for (final header in options.headers.entries)
           header.key: '${header.value}',
       },
-      body: _editableText(data),
+      body: editableText(data),
       cancelled: options.cancelToken?.whenCancel,
     );
     // Dio has already failed a call that was cancelled while it waited.
@@ -114,7 +118,7 @@ class InspectorDioInterceptor extends Interceptor {
       }
     }
     if (decision.body case final body?) {
-      options.data = data is String ? body : _decodeEdited(body);
+      options.data = data is String ? body : decodeEdited(body);
       options.headers.remove(Headers.contentLengthHeader);
     }
     _start(
@@ -123,31 +127,6 @@ class InspectorDioInterceptor extends Interceptor {
       edited: decision.edited,
       replacement: decision.fail ? EchoMock.connectionError(url: '*') : null,
     );
-  }
-
-  /// Text a person can edit, or null for streams, forms, and binary data.
-  static String? _editableText(Object? data) {
-    if (data == null) return '';
-    if (data is String) return data;
-    if (data is List<int>) {
-      return null;
-    }
-    if (data is! Map && data is! List) return null;
-    try {
-      return const JsonEncoder.withIndent('  ').convert(data);
-    } on JsonUnsupportedObjectError {
-      return null;
-    }
-  }
-
-  // Invalid JSON goes through as text, which is a useful test in itself.
-  static Object? _decodeEdited(String body) {
-    if (body.trim().isEmpty) return null;
-    try {
-      return jsonDecode(body);
-    } on FormatException {
-      return body;
-    }
   }
 
   // Resolving through the following interceptors keeps capture, app
@@ -172,7 +151,7 @@ class InspectorDioInterceptor extends Interceptor {
       case EchoMockOutcome.response:
         final Object? data;
         try {
-          data = _mockData(mock, options.responseType);
+          data = dioMockData(mock, options.responseType);
         } on FormatException catch (error, stack) {
           // Dio reports a body it cannot decode the same way.
           handler.reject(
@@ -207,31 +186,6 @@ class InspectorDioInterceptor extends Interceptor {
           );
         }
     }
-  }
-
-  Object? _mockData(EchoMock mock, ResponseType type) {
-    String? contentType;
-    for (final header in mock.headers.entries) {
-      if (header.key.toLowerCase() == Headers.contentTypeHeader) {
-        contentType = header.value;
-      }
-    }
-    return switch (type) {
-      ResponseType.bytes => mock.bodyBytes,
-      ResponseType.stream => ResponseBody.fromBytes(
-          mock.bodyBytes,
-          mock.statusCode,
-          headers: {
-            for (final header in mock.headers.entries)
-              header.key: [header.value],
-          },
-        ),
-      ResponseType.json
-          when mock.bodyBytes.isNotEmpty &&
-              Transformer.isJsonMimeType(contentType) =>
-        jsonDecode(mock.bodyText),
-      _ => mock.bodyText,
-    };
   }
 
   @override
@@ -303,7 +257,7 @@ class InspectorDioInterceptor extends Interceptor {
         for (final header in response.headers.map.entries)
           header.key: header.value.join(', '),
       },
-      body: _editableText(data),
+      body: editableText(data),
       statusCode: response.statusCode,
       cancelled: options.cancelToken?.whenCancel,
     );
@@ -329,7 +283,7 @@ class InspectorDioInterceptor extends Interceptor {
       }
     }
     if (decision.body case final body?) {
-      response.data = data is String ? body : _decodeEdited(body);
+      response.data = data is String ? body : decodeEdited(body);
     }
     response.statusCode = decision.statusCode ?? response.statusCode;
     final accepted = decision.statusCode == null
@@ -352,49 +306,6 @@ class InspectorDioInterceptor extends Interceptor {
               response: response,
             ));
     }
-  }
-
-  (NetworkProtocol?, Object?) _requestCapture(RequestOptions options, Uri uri) {
-    final data = options.data;
-    final limit = inspector.maxPayloadBytes;
-    final protocol = httpRequestProtocol(uri, data, options.contentType, limit);
-    if (data is! FormData) {
-      return (protocol, httpRequestPreview(data, protocol, limit));
-    }
-
-    final fields = <String, List<String>>{};
-    for (final field in data.fields) {
-      fields.putIfAbsent(field.key, () => []).add(field.value);
-    }
-    final operations = fields['operations'];
-    if (operations != null &&
-        (fields.containsKey('map') ||
-            operations.any(
-              (value) =>
-                  httpRequestProtocol(uri, value, options.contentType, limit) ==
-                  NetworkProtocol.graphQl,
-            ))) {
-      // Parse the operations envelope separately from the untouched FormData.
-      // Ambiguous or malformed operation fields never enter the preview.
-      return (
-        NetworkProtocol.graphQl,
-        operations.length == 1
-            ? httpRequestPreview(
-                operations.single,
-                NetworkProtocol.graphQl,
-                limit,
-              )
-            : null,
-      );
-    }
-    return (
-      protocol,
-      httpRequestPreview(
-        {'fields': fields, 'fileCount': data.files.length},
-        protocol,
-        limit,
-      ),
-    );
   }
 
   void _recordResult(
