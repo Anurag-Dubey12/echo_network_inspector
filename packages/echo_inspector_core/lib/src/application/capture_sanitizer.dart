@@ -10,7 +10,8 @@ final class CaptureSanitizer {
     required this.capturePlainText,
     required Set<String> sensitiveKeys,
     bool redactSensitiveValues = true,
-  }) : _sensitiveKeys = {
+  })  : _redacts = redactSensitiveValues,
+        _sensitiveKeys = {
           if (redactSensitiveValues)
             for (final key in {..._defaultKeys, ...sensitiveKeys})
               _normalize(key),
@@ -20,6 +21,7 @@ final class CaptureSanitizer {
   bool get _limited => maxPayloadBytes > 0;
   final bool capturePlainText;
   final Set<String> _sensitiveKeys;
+  final bool _redacts;
 
   Map<String, String> headers(Map<String, Object?> values) {
     return Map.unmodifiable({
@@ -46,6 +48,39 @@ final class CaptureSanitizer {
   String label(String value) => _limit(value, 128);
 
   String details(String value) => _limit(value, 256);
+  static final _logKey = RegExp(r'''([A-Za-z0-9_-]+)["']?\s*[:=]\s*''');
+  static final _logValue = RegExp(
+    r'''"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|(?:Bearer|Basic)\s+[^\s"',;]+|[^\s"',;&}\])]+''',
+    caseSensitive: false,
+  );
+  static final _bearer =
+      RegExp(r'\bBearer\s+[A-Za-z0-9._~+/=-]{8,}', caseSensitive: false);
+
+  /// Keeps readable log text and masks `key: value` pairs and bearer tokens.
+  ///
+  /// Free text has no reliable structure, so a secret without a recognized key
+  /// stays in the log.
+  String logText(String text, {required void Function() onIncomplete}) {
+    if (_limited && text.length > maxPayloadBytes) {
+      text = '${text.substring(0, maxPayloadBytes)}…';
+      onIncomplete();
+    }
+    if (!_redacts) return text;
+    final safe = StringBuffer();
+    var copied = 0;
+    for (final key in _logKey.allMatches(text)) {
+      if (key.start < copied || !_isSensitive(key[1]!)) continue;
+      final value = _logValue.matchAsPrefix(text, key.end);
+      if (value == null) continue;
+      safe
+        ..write(text.substring(copied, key.end))
+        ..write(redactedValue);
+      copied = value.end;
+    }
+    safe.write(text.substring(copied));
+    return safe.toString().replaceAll(_bearer, redactedValue);
+  }
+
   static const _defaultKeys = {
     'authorization',
     'proxy-authorization',

@@ -17,12 +17,13 @@ final class CaptureTimeline {
   final _sizes = <int, int>{};
   List<NetworkEvent>? _snapshot;
   int _bytes = 0;
+  int _logs = 0;
   int droppedEntries = 0;
 
   /// Returns the same snapshot until the timeline changes.
   List<NetworkEvent> get events =>
       _snapshot ??= List.unmodifiable(_events.values);
-  int get entryCount => _groups.length;
+  int get entryCount => _groups.length - _logs;
   NetworkEvent? eventWithId(int id) => _events[id];
 
   bool hasCompletedRequest(int session) {
@@ -70,16 +71,23 @@ final class CaptureTimeline {
     if (size > 0) _sizes[event.id] = size;
     _bytes += size;
 
-    if (_groups.length > capacity) {
+    // Logs have their own limit so a chatty app cannot push out its traffic.
+    if (event.isAppLog) {
+      if (++_logs > capacity) {
+        _drop(_groups.entries.firstWhere((entry) => _isLog(entry.value)).key);
+      }
+    } else if (entryCount > capacity) {
       // Prefer keeping pending requests through bursts of standalone events.
-      var oldest = _groups.keys.first;
+      int? oldest;
       for (final entry in _groups.entries) {
+        if (_isLog(entry.value)) continue;
+        oldest ??= entry.key;
         if (!_isPending(entry.value)) {
           oldest = entry.key;
           break;
         }
       }
-      _drop(oldest);
+      _drop(oldest!);
     }
     if (maxBytes > 0 && _bytes > maxBytes) _dropToBudget(newest: key);
   }
@@ -103,8 +111,11 @@ final class CaptureTimeline {
   bool _isPending(List<NetworkEvent> group) =>
       group.last.phase == NetworkPhase.request && group.last.isHttpExchange;
 
+  bool _isLog(List<NetworkEvent> group) => group.first.isAppLog;
+
   void _drop(int key) {
     final dropped = _groups.remove(key)!;
+    if (_isLog(dropped)) _logs--;
     dropped.forEach(_forget);
     final session = dropped.first.session;
     if (_httpGroups[session] == key) _httpGroups.remove(session);
@@ -124,6 +135,7 @@ final class CaptureTimeline {
     _sizes.clear();
     _snapshot = null;
     _bytes = 0;
+    _logs = 0;
     _sessionTraces.clear();
     droppedEntries = 0;
     return hadEntries;

@@ -1,6 +1,7 @@
 ## 0.3.1
 
 - Add `EchoMock` and `inspector.mocks` for the HTTP adapters, and mark mocked events in captures.
+- Add `log` and `captureAppLogs`, with a retention limit separate from traffic.
 - Add `maxRetainedBytes`, which drops the oldest completed rows once retained bodies pass about 64 MiB.
 - Add `buildEchoCurl` and `entryCount`, and share one events snapshot until traffic changes.
 

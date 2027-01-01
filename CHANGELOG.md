@@ -1,6 +1,7 @@
 ## 0.7.0
 
 - Mock Dio and package:http calls with a response, a connection error, or extra delay. Open a captured call and choose **Mock this call**, or add an `EchoMock` in code.
+- Show app logs and uncaught errors beside traffic with `inspector.log` or `EchoInspector(captureLogs: true)`.
 - Search captured headers and bodies. Add `body:`, `header:`, `duration:`, and `is:mocked` filters, and exclude matches with `-`.
 - Filter errors, pending and slow calls, GraphQL, sockets, WebViews, and mocks with one tap.
 - Copy a sanitized cURL command or response body from call details.

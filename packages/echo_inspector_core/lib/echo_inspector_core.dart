@@ -7,6 +7,7 @@ export 'src/application/inspector.dart'
 export 'src/domain/echo_history_store.dart';
 export 'src/domain/echo_mock.dart' show EchoMock;
 export 'src/domain/echo_replay_request.dart';
+export 'src/domain/enums/echo_log_level.dart' show EchoLogLevel;
 export 'src/domain/enums/echo_mock_outcome.dart' show EchoMockOutcome;
 export 'src/domain/enums/network_phase.dart' show NetworkPhase;
 export 'src/domain/enums/network_platform.dart' show NetworkPlatform;

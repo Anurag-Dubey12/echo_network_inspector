@@ -9,6 +9,7 @@ class QuickFilters extends StatelessWidget {
     'Errors': 'status:error',
     'Pending': 'status:pending',
     'Slow': 'duration:>1000',
+    'Logs': 'is:log',
     'GraphQL': 'protocol:graphql',
     'WebSocket': 'protocol:websocket',
     'WebView': 'source:webview',

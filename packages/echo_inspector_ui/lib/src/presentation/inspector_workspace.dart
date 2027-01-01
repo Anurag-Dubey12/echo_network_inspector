@@ -208,6 +208,8 @@ class _InspectorWorkspaceState extends State<InspectorWorkspace>
                     )
                     .toList();
                 final failures = all.where((row) => row.failed).length;
+                final logs = all.where((row) => row.isLog).length;
+                final traffic = all.length - logs;
                 final pending = all.where((row) => row.pending).length;
                 final dropped = inspector?.droppedEntries ?? 0;
                 return Column(
@@ -226,7 +228,8 @@ class _InspectorWorkspaceState extends State<InspectorWorkspace>
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 7, 16, 9),
                       child: Text(
-                        '${all.length} ${all.length == 1 ? 'entry' : 'entries'}   ·   $pending ${inspector == null ? 'pending at capture' : 'in flight'}   ·   $failures ${failures == 1 ? 'error' : 'errors'}'
+                        '$traffic ${traffic == 1 ? 'entry' : 'entries'}   ·   $pending ${inspector == null ? 'pending at capture' : 'in flight'}   ·   $failures ${failures == 1 ? 'error' : 'errors'}'
+                        '${logs == 0 ? '' : '   ·   $logs ${logs == 1 ? 'log' : 'logs'}'}'
                         '${dropped == 0 ? '' : '   ·   $dropped dropped'}',
                         style: theme.textTheme.labelLarge?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,

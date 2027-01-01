@@ -34,10 +34,12 @@ class EntryDetailsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final event = entry.event;
     final showPayload = !entry.isHttp && _hasBody(event);
+    final showError = entry.failed && !entry.isLog;
     return DefaultTabController(
-      length: 1 +
-          (entry.isHttp ? 2 : (showPayload ? 1 : 0)) +
-          (entry.failed ? 1 : 0),
+      length:
+          1 + (entry.isHttp ? 2 : (showPayload ? 1 : 0)) + (showError ? 1 : 0),
+      // The message is what a log is for, so open it first.
+      initialIndex: entry.isLog && showPayload ? 1 : 0,
       child: Scaffold(
         appBar: AppBar(
           title: Text(
@@ -63,8 +65,8 @@ class EntryDetailsPage extends StatelessWidget {
                 const Tab(text: 'Request'),
                 const Tab(text: 'Response'),
               ],
-              if (showPayload) const Tab(text: 'Payload'),
-              if (entry.failed) const Tab(text: 'Error'),
+              if (showPayload) Tab(text: entry.isLog ? 'Message' : 'Payload'),
+              if (showError) const Tab(text: 'Error'),
             ],
           ),
         ),
@@ -81,7 +83,7 @@ class EntryDetailsPage extends StatelessWidget {
                   children: const [],
                   payload: _payloadPreview(context, event),
                 ),
-              if (entry.failed)
+              if (showError)
                 EntryDetailsScroll(
                   children: [
                     EntryDetailsFields(
@@ -170,13 +172,13 @@ class EntryDetailsPage extends StatelessWidget {
           if (entry.platform case final platform?)
             'Platform': platform.displayName,
           if (entry.mocked) 'Mocked by ECHO': 'Yes',
-          'Protocol': event.protocol.displayName,
+          if (!entry.isLog) 'Protocol': event.protocol.displayName,
           if (entry.trace case final flow?) 'Flow': flow.label,
           if (event.protocol == NetworkProtocol.graphQl && !entry.pending) ...{
             if (event.statusCode case final status?) 'HTTP status': '$status',
             'GraphQL outcome': graphQlOutcomeLabel(event.graphQlOutcome),
           },
-          if (event.source != NetworkSource.http)
+          if (event.source != NetworkSource.http && !entry.isLog)
             'Source': sourceLabel(event.source),
           if (entry.usesTls case final secure?)
             'Transport': secure ? 'Encrypted' : 'Unencrypted',
