@@ -128,7 +128,8 @@ void main() {
     String? sharedPath;
     messenger.setMockMethodCallHandler(temporaryDirectory, (_) async => temp.path);
     messenger.setMockMethodCallHandler(share, (call) async {
-      expect(call.method, 'share');
+      // share_plus 10.0 names the method shareFiles.
+      expect(call.method, anyOf('share', 'shareFiles'));
       sharedPath = (call.arguments['paths'] as List).single as String;
       return 'saved';
     });
