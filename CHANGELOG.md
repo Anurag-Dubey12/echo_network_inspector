@@ -13,6 +13,8 @@
 - Copy a sanitized cURL command or response body from call details.
 - Keep retained bodies within about 64 MiB by default. Set `maxRetainedBytes` to change the budget or `0` to remove it.
 - Capture large JSON bodies about four times faster, and save history and exports without freezing the app.
+- Import `history_io.dart` from this package to keep history in a file.
+- Rewrite the guide around common tasks, with troubleshooting and a one-package setup.
 - Reuse parsed rows and search results during live traffic.
 
 ## 0.6.1

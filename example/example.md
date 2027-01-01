@@ -1,18 +1,16 @@
 # Dio checkout with ECHO
 
-This standalone Flutter app captures a simulated checkout with Dio. It uses Flutter 3.19, Dart 3.3, ECHO core 0.3.0, and ECHO UI 0.3.1 or newer. Add these dependencies to a Flutter project.
+This standalone Flutter app captures a simulated checkout with Dio. It needs Flutter 3.19 and Dart 3.3 or newer. Add these dependencies to a Flutter project.
 
 ```sh
-flutter pub add dio echo_inspector_core echo_inspector_dio echo_inspector_ui
+flutter pub add echo_network_inspector dio
 ```
 
-Replace `lib/main.dart` with this example and run it in debug mode. Tap **Run checkout**, then **Inspect checkout flow**. Set `showOverlayBubble: false` to hide the counter while keeping capture and the inspect button available.
+Replace `lib/main.dart` with this example and run it in debug mode. Tap **Run checkout**, then **Inspect checkout flow**. You can also tap the floating circle at any time.
 
 ```dart
 import 'package:dio/dio.dart';
-import 'package:echo_inspector_core/echo_inspector_core.dart';
-import 'package:echo_inspector_dio/echo_inspector_dio.dart';
-import 'package:echo_inspector_ui/echo_inspector_ui.dart';
+import 'package:echo_network_inspector/echo_network_inspector.dart';
 import 'package:flutter/material.dart';
 
 void main() => runApp(const EchoQuickStart());
@@ -25,8 +23,7 @@ class EchoQuickStart extends StatefulWidget {
 }
 
 class _EchoQuickStartState extends State<EchoQuickStart> {
-  final _inspector = EchoNetworkInspector(showOverlayBubble: true);
-  final _navigatorKey = GlobalKey<NavigatorState>();
+  final _inspector = EchoInspector();
   late final _dio = Dio()
     ..interceptors.add(InspectorDioInterceptor(_inspector));
   NetworkTrace? _checkout;
@@ -65,12 +62,7 @@ class _EchoQuickStartState extends State<EchoQuickStart> {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-    navigatorKey: _navigatorKey,
-    builder: (_, child) => EchoInspectorOverlay(
-      inspector: _inspector,
-      navigatorKey: _navigatorKey,
-      child: child!,
-    ),
+    navigatorKey: _inspector.navigatorKey,
     home: Scaffold(
       appBar: AppBar(title: const Text('ECHO quick start')),
       body: Center(
@@ -104,9 +96,9 @@ class _EchoQuickStartState extends State<EchoQuickStart> {
 ```
 
 1. Tap **Run checkout** to capture a simulated cart read and order submission.
-2. Tap **Inspect checkout flow** to open just that run. To find it from the floating counter, search `flow:checkout`, then tap **View this flow** on either call.
+2. Tap **Inspect checkout flow** to open just that run. To find it from the floating circle, search `flow:checkout`, then tap **View this flow** on either call.
 3. Choose **Share this flow → Share this flow (.json)**. The sample token is redacted before export.
 4. Choose **Open capture** from the share menu and choose the saved JSON to reopen the flow.
 5. Run checkout again. From an inspected run, tap **Compare flows** and select the other live run or choose **Open JSON capture**. Use **Swap flows** to reverse Before and After.
 
-The full sample, including WebSockets, GraphQL, WebView, and a local checkout fixture, is in the `example/` directory of the [ECHO 0.4.0 archive](https://pub.dev/api/archives/echo_network_inspector-0.4.0.tar.gz).
+The full sample, including WebSockets, GraphQL, WebView, and a local checkout fixture, is in the `example/` directory of the [ECHO repository](https://github.com/Anurag-Dubey12/echo_network_inspector/tree/master/example).

@@ -1,6 +1,6 @@
 # ECHO Inspector UI
 
-Browse captured traffic in a dark, in-app Flutter inspector with search, details, comparison, a waterfall, and statistics.
+Browse captured traffic in an in-app Flutter inspector with search, details, comparison, a waterfall, and statistics. Mock, pause, and replay calls from the same screens, or view traffic in the **echo_inspector_ui** tab of Flutter DevTools.
 
 ## Install
 
@@ -33,6 +33,14 @@ Create a named trace with the core inspector and run your requests inside `runIn
 ## Compare flows
 
 Open a flow and choose **Compare flows**. Pick another live run or open a saved ECHO JSON capture. The comparison highlights added, removed, failed, and slower HTTP requests and shows status and duration on each side. Tap a matched request for its details. [Flow comparison walkthrough](https://pub.dev/packages/echo_network_inspector#compare-two-flows)
+
+## Test and simulate
+
+Open **Simulate** to mock responses, choose an offline, slow, or unstable network, use a saved capture as a server, and pause calls for editing. These tools work with the Dio and `package:http` adapters. [Testing guide](https://pub.dev/packages/echo_network_inspector#test-without-changing-the-server)
+
+## Choose a theme
+
+ECHO is dark by default. Use `EchoInspector(themeMode: ThemeMode.light)` or `ThemeMode.system`, or change `echoInspectorThemeMode.value` at any time.
 
 ## Sensitive values and copy reports
 
