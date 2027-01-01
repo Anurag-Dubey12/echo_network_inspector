@@ -15,6 +15,7 @@ import '../domain/enums/network_protocol.dart';
 import '../domain/enums/network_source.dart';
 import '../domain/network_event.dart';
 import '../domain/network_trace.dart';
+import '../infrastructure/background.dart';
 import '../infrastructure/trace_import.dart';
 import 'app_log_capture.dart';
 import 'capture_history_writer.dart';
@@ -23,6 +24,7 @@ import 'capture_timeline.dart';
 import 'echo_breakpoints.dart';
 import 'echo_mocks.dart';
 import 'graphql_outcome_classifier.dart';
+import 'json_preview.dart';
 import 'replay_preview.dart';
 import 'restore_capture_event.dart';
 part 'network_recorder.dart';
@@ -105,8 +107,7 @@ class EchoNetworkInspector extends ChangeNotifier {
   late final CaptureTimeline _timeline;
   late final CaptureSanitizer _sanitizer;
   late final CaptureSanitizer? _displaySanitizer;
-  var _displayPreviews =
-      Expando<({Map<String, String>? headers, String? payload})>();
+  var _displayPreviews = Expando<_DisplayPreview>();
   var _images = Expando<Uint8List>();
   final Object _traceKey = Object();
   int _sequence = 0;
@@ -218,7 +219,7 @@ class EchoNetworkInspector extends ChangeNotifier {
         ? _displaySanitizer?.logText(text, onIncomplete: () {})
         : null;
     if (display != null) {
-      _displayPreviews[event] = (headers: null, payload: display);
+      _displayPreviews[event] = _DisplayPreview(payload: display);
     }
     _append(event, (preview?.length ?? 0) + (display?.length ?? 0));
   }
@@ -255,7 +256,7 @@ class EchoNetworkInspector extends ChangeNotifier {
 
   /// Body preview for a live detail page. Use [events] for exports.
   String? payloadForDisplay(NetworkEvent event) =>
-      _displayPreviews[event]?.payload ?? event.payload;
+      _displayPreviews[event]?.payloadFor(event) ?? event.payload;
 
   /// Rows evicted since capture started or traffic was last cleared.
   int get droppedEntries => _timeline.droppedEntries;
@@ -274,11 +275,12 @@ class EchoNetworkInspector extends ChangeNotifier {
     final before = _sequence;
     try {
       final snapshot = await store.read();
+      final restored = snapshot == null
+          ? const <NetworkEvent>[]
+          : await runOnText(decodeEchoTrace, snapshot);
       if (!isCapturing || _sequence != before) {
         throw StateError('Traffic changed while stored history was loading.');
       }
-      final restored =
-          snapshot == null ? const <NetworkEvent>[] : decodeEchoTrace(snapshot);
       for (final event in restored) {
         final safe = restoreCaptureEvent(
           event,
@@ -417,11 +419,13 @@ class EchoNetworkInspector extends ChangeNotifier {
     final traceLabel =
         activeTrace == null ? null : _sanitizer.label(activeTrace.label);
     var payloadIncomplete = !capturePayloads && payload != null;
+    final hidden = _displaySanitizer == null ? null : <HiddenJson>[];
     final preview = capturePayloads
         ? _sanitizer.payload(
             payload,
             contentType,
             onIncomplete: () => payloadIncomplete = true,
+            hidden: hidden,
           )
         : null;
     final event = NetworkEvent(
@@ -463,15 +467,22 @@ class EchoNetworkInspector extends ChangeNotifier {
           event.headers.containsValue(CaptureSanitizer.redactedValue)
               ? display.headers(headers)
               : null;
-      final displayPayload =
-          preview?.contains(CaptureSanitizer.redactedValue) == true
-              ? display.payload(payload, contentType, onIncomplete: () {})
-              : null;
-      if (displayHeaders != null || displayPayload != null) {
+      final revealed = hidden!.isNotEmpty;
+      final displayPayload = !revealed &&
+              (preview?.contains(CaptureSanitizer.redactedValue) ?? false)
+          ? display.payload(payload, contentType, onIncomplete: () {})
+          : null;
+      if (displayHeaders != null || displayPayload != null || revealed) {
         // Keep live previews separate so they never enter storage or exports.
-        _displayPreviews[event] =
-            (headers: displayHeaders, payload: displayPayload);
+        _displayPreviews[event] = _DisplayPreview(
+          headers: displayHeaders,
+          payload: displayPayload,
+          hidden: hidden,
+        );
         retainedSize += displayPayload?.length ?? 0;
+        for (final item in hidden) {
+          retainedSize += item.value.length;
+        }
       }
     }
     if (_imageBytes(payload, contentType) case final image?) {
@@ -528,5 +539,25 @@ class EchoNetworkInspector extends ChangeNotifier {
     mocks.dispose();
     breakpoints.dispose();
     super.dispose();
+  }
+}
+
+/// Real values for a live detail screen, kept apart from the saved event.
+final class _DisplayPreview {
+  _DisplayPreview({this.headers, String? payload, List<HiddenJson>? hidden})
+      : _payload = payload,
+        _hidden = hidden ?? const [];
+
+  final Map<String, String>? headers;
+  String? _payload;
+  List<HiddenJson> _hidden;
+
+  /// Most calls are never opened, so the full text is built on first use.
+  String? payloadFor(NetworkEvent event) {
+    if (_hidden.isNotEmpty) {
+      _payload = revealJson(event.payload!, _hidden);
+      _hidden = const [];
+    }
+    return _payload;
   }
 }

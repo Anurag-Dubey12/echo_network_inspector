@@ -7,6 +7,8 @@
 - Add an incremental VM Service sync for the DevTools tab.
 - Add `log` and `captureAppLogs`, with a retention limit separate from traffic.
 - Add `maxRetainedBytes`, which drops the oldest completed rows once retained bodies pass about 64 MiB.
+- Format and redact JSON in one pass, and build unmasked previews only when a call is opened.
+- Encode large history snapshots off the UI isolate, and save them less often when each save is slow.
 - Add `buildEchoCurl` and `entryCount`, and share one events snapshot until traffic changes.
 
 ## 0.3.0

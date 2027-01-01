@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'json_preview.dart';
 import 'socket_event_fields.dart';
 import 'xml_preview.dart';
 
@@ -107,13 +108,35 @@ final class CaptureSanitizer {
   };
   static const redactedValue = '[REDACTED]';
 
-  static String _normalize(String key) =>
-      key.toLowerCase().replaceAll(RegExp('[^a-z0-9]'), '');
+  static final _separators = RegExp('[^a-z0-9]');
 
-  bool _isSensitive(String key) => _sensitiveKeys.contains(_normalize(key));
+  static String _normalize(String key) =>
+      key.toLowerCase().replaceAll(_separators, '');
+
+  // Apps repeat a small set of names, so each is checked once. The limit keeps
+  // bodies with generated keys from growing this forever.
+  final _checkedKeys = <String, bool>{};
+
+  bool _isSensitive(String key) {
+    if (!_redacts) return false;
+    final known = _checkedKeys[key];
+    if (known != null) return known;
+    if (_checkedKeys.length >= 2000) _checkedKeys.clear();
+    return _checkedKeys[key] = _sensitiveKeys.contains(_normalize(key));
+  }
+
+  bool _exceedsLimit(String text) =>
+      _limited &&
+      (text.length > maxPayloadBytes ||
+          // UTF-8 needs at most three bytes for each code unit.
+          text.length * 3 > maxPayloadBytes &&
+              utf8.encode(text).length > maxPayloadBytes);
 
   String url(Uri uri) {
     try {
+      final hasSecret = uri.userInfo.isNotEmpty ||
+          uri.hasQuery && uri.queryParametersAll.keys.any(_isSensitive);
+      if (!hasSecret) return _limit(uri.removeFragment().toString(), 2048);
       final parameters = uri.queryParametersAll.map(
         (key, values) =>
             MapEntry(key, _isSensitive(key) ? [redactedValue] : values),
@@ -145,6 +168,7 @@ final class CaptureSanitizer {
     Object? value,
     String? contentType, {
     required void Function() onIncomplete,
+    List<HiddenJson>? hidden,
   }) {
     if (value == null) return null;
     String incomplete(String preview) {
@@ -166,17 +190,26 @@ final class CaptureSanitizer {
       if (_limited && bytes.length > maxPayloadBytes) {
         return incomplete('[Payload exceeds capture limit]');
       }
+      if (!_limited && mediaType.contains('json')) {
+        try {
+          final decoded = _jsonBytes.convert(bytes);
+          if (decoded is Map || decoded is List) {
+            return _formatJson(decoded, onIncomplete, hidden);
+          }
+        } on FormatException {
+          // The text path below reports what was wrong with the body.
+        }
+      }
       return payload(
         utf8.decode(bytes, allowMalformed: true),
         mediaType,
         onIncomplete: onIncomplete,
+        hidden: hidden,
       );
     }
     if (value is String) {
       if (value.isEmpty) return null;
-      if (_limited &&
-          (value.length > maxPayloadBytes ||
-              utf8.encode(value).length > maxPayloadBytes)) {
+      if (_exceedsLimit(value)) {
         return incomplete('[Payload exceeds capture limit]');
       }
       if (mediaType == 'application/x-www-form-urlencoded') {
@@ -208,7 +241,7 @@ final class CaptureSanitizer {
         final xml =
             formatXml(value, isSensitive: _isSensitive, mask: redactedValue);
         if (xml != null) {
-          return _limited && utf8.encode(xml).length > maxPayloadBytes
+          return _exceedsLimit(xml)
               ? incomplete('[Payload exceeds capture limit]')
               : xml;
         }
@@ -216,18 +249,40 @@ final class CaptureSanitizer {
       try {
         final decoded = jsonDecode(value);
         if (decoded is Map || decoded is List) {
-          return _formatJson(decoded, onIncomplete);
+          return _formatJson(decoded, onIncomplete, hidden);
         }
       } on FormatException {
         // Plain-text capture is opt-in.
       }
       return capturePlainText ? value : incomplete('[Text payload omitted]');
     }
-    if (value is Map || value is List) return _formatJson(value, onIncomplete);
+    if (value is Map || value is List) {
+      return _formatJson(value, onIncomplete, hidden);
+    }
     return incomplete('[Payload type omitted]');
   }
 
-  String _formatJson(Object? value, void Function() onIncomplete) {
+  static final _jsonBytes =
+      const Utf8Decoder(allowMalformed: true).fuse(const JsonDecoder());
+
+  /// Masked values are added to [hidden] only when bodies have no limit.
+  String _formatJson(
+    Object? value,
+    void Function() onIncomplete,
+    List<HiddenJson>? hidden,
+  ) {
+    if (!_limited) {
+      return JsonPreviewWriter(
+        isSensitive: _isSensitive,
+        mask: redactedValue,
+        onIncomplete: onIncomplete,
+        hidden: hidden,
+      ).write(value);
+    }
+    return _formatLimitedJson(value, onIncomplete);
+  }
+
+  String _formatLimitedJson(Object? value, void Function() onIncomplete) {
     var remaining = maxPayloadBytes;
     String incomplete(String preview) {
       onIncomplete();
@@ -235,14 +290,14 @@ final class CaptureSanitizer {
     }
 
     Object? sanitize(Object? item, int depth) {
-      if (depth > (_limited ? 12 : 64) || _limited && remaining <= 0) {
+      if (depth > 12 || remaining <= 0) {
         return incomplete('[Truncated]');
       }
       remaining--;
       if (item is Map) {
         final result = <String, Object?>{};
         for (final entry in item.entries) {
-          if (_limited && remaining <= 0) {
+          if (remaining <= 0) {
             onIncomplete();
             break;
           }
@@ -251,9 +306,9 @@ final class CaptureSanitizer {
             onIncomplete();
             continue;
           }
-          if (_limited && key.length > 128) onIncomplete();
+          if (key.length > 128) onIncomplete();
           remaining -= key.length;
-          result[_limited ? _limit(key, 128) : key] = _isSensitive(key)
+          result[_limit(key, 128)] = _isSensitive(key)
               ? redactedValue
               : sanitize(entry.value, depth + 1);
         }
@@ -262,7 +317,7 @@ final class CaptureSanitizer {
       if (item is List) {
         final result = <Object?>[];
         for (final entry in item) {
-          if (_limited && remaining <= 0) {
+          if (remaining <= 0) {
             onIncomplete();
             break;
           }
@@ -271,7 +326,7 @@ final class CaptureSanitizer {
         return result;
       }
       if (item is String) {
-        if (_limited && item.length > remaining) {
+        if (item.length > remaining) {
           remaining = 0;
           return incomplete('[Truncated]');
         }
@@ -284,9 +339,7 @@ final class CaptureSanitizer {
     }
 
     final json = const JsonEncoder.withIndent('  ').convert(sanitize(value, 0));
-    if (_limited &&
-        (json.length > maxPayloadBytes ||
-            utf8.encode(json).length > maxPayloadBytes)) {
+    if (_exceedsLimit(json)) {
       return incomplete('[Payload exceeds capture limit]');
     }
     return json;

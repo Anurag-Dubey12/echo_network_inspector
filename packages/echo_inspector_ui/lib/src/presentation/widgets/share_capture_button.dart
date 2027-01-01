@@ -2,11 +2,15 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'package:echo_inspector_core/adapter_support.dart' show runOnEvents;
 import 'package:echo_inspector_core/echo_inspector_core.dart';
 import 'package:echo_inspector_core/diagnostics.dart';
 import '../../infrastructure/capture_report.dart';
 import '../../infrastructure/capture_share.dart';
 import '../enums/capture_share_action.dart';
+
+String _encodePretty(List<NetworkEvent> events) =>
+    encodeEchoTrace(events, pretty: true);
 
 class ShareCaptureButton extends StatefulWidget {
   const ShareCaptureButton({
@@ -108,10 +112,10 @@ class _ShareCaptureButtonState extends State<ShareCaptureButton> {
     setState(() => _sharing = true);
     try {
       final content = switch (action) {
-        CaptureShareAction.harFile => encodeEchoHar(events),
+        CaptureShareAction.harFile => await runOnEvents(encodeEchoHar, events),
         CaptureShareAction.json ||
         CaptureShareAction.jsonFile =>
-          encodeEchoTrace(events, pretty: true),
+          await runOnEvents(_encodePretty, events),
         _ => await buildCaptureReport(events),
       };
       if (!mounted) return;

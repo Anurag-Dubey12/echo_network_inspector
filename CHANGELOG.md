@@ -12,6 +12,7 @@
 - Filter errors, pending and slow calls, GraphQL, sockets, WebViews, and mocks with one tap.
 - Copy a sanitized cURL command or response body from call details.
 - Keep retained bodies within about 64 MiB by default. Set `maxRetainedBytes` to change the budget or `0` to remove it.
+- Capture large JSON bodies about four times faster, and save history and exports without freezing the app.
 - Reuse parsed rows and search results during live traffic.
 
 ## 0.6.1
