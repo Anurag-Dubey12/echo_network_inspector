@@ -64,6 +64,33 @@ final class CaptureSanitizer {
   static final _bearer =
       RegExp(r'\bBearer\s+[A-Za-z0-9._~+/=-]{8,}', caseSensitive: false);
 
+  /// Formats console arguments the way a browser prints them, with secrets
+  /// masked in both text and objects.
+  String consoleText(Object? value, {required void Function() onIncomplete}) {
+    if (value is List) {
+      return value
+          .map((item) => item is List
+              ? payload(item, null, onIncomplete: onIncomplete)
+              : consoleText(item, onIncomplete: onIncomplete))
+          .join(' ');
+    }
+    if (value is Map) {
+      return payload(value, null, onIncomplete: onIncomplete) ?? '';
+    }
+    final text = '$value';
+    if (value is String && (text.startsWith('{') || text.startsWith('['))) {
+      try {
+        final decoded = jsonDecode(text);
+        if (decoded is Map || decoded is List) {
+          return payload(decoded, null, onIncomplete: onIncomplete) ?? '';
+        }
+      } on FormatException {
+        // Ordinary text can start with a bracket too.
+      }
+    }
+    return logText(text, onIncomplete: onIncomplete);
+  }
+
   /// Keeps readable log text and masks `key: value` pairs and bearer tokens.
   ///
   /// Free text has no reliable structure, so a secret without a recognized key

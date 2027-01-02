@@ -10,6 +10,7 @@ class InspectorWebViewBridge {
     this.inspector, {
     required Set<String> allowedOrigins,
     this.trace,
+    this.captureResources = false,
   }) : _allowedOrigins = Set.unmodifiable(allowedOrigins);
 
   static const channelName = 'EchoNetworkInspector';
@@ -19,16 +20,25 @@ class InspectorWebViewBridge {
 
   /// The action associated with this WebView or navigation, when provided.
   final NetworkTrace? trace;
+
+  /// Also lists images, scripts, styles, and fonts that load successfully.
+  ///
+  /// Files that fail to load are always listed.
+  final bool captureResources;
   final Set<String> _allowedOrigins;
   ({String id, String origin, int next, StringBuffer data})? _pendingMessage;
   final _sessions = <String,
       ({int id, NetworkTrace? trace, NetworkProtocol? requestProtocol})>{};
 
-  /// Install at document start when the WebView plugin supports it.
+  /// Run this as early as possible in every trusted page.
+  ///
+  /// Running it twice in one page is safe, so call it when a page starts and
+  /// again when it finishes.
   String get initializationScript {
     if (!inspector.isCapturing || _allowedOrigins.isEmpty) return '';
     return webViewCaptureScript
         .replaceFirst('__PAYLOADS__', '${inspector.capturePayloads}')
+        .replaceFirst('__RESOURCES__', '$captureResources')
         .replaceFirst(
           '__LIMIT__',
           inspector.maxPayloadBytes == 0
@@ -36,6 +46,25 @@ class InspectorWebViewBridge {
               : '${inspector.maxPayloadBytes.clamp(1, 32768)}',
         )
         .replaceFirst('__ORIGINS__', jsonEncode(_allowedOrigins.toList()));
+  }
+
+  /// Records a page that could not open. Its script never runs, so report the
+  /// error from the WebView plugin's own callback.
+  void recordLoadError(String? url, String description, {int? statusCode}) {
+    final uri = Uri.tryParse(url ?? '');
+    final session = inspector.beginCaptureSession(trace: trace);
+    inspector.record(
+      session: session.id,
+      trace: session.trace,
+      source: NetworkSource.webView,
+      protocol: NetworkProtocol.http,
+      phase: statusCode == null ? NetworkPhase.error : NetworkPhase.response,
+      label: 'GET',
+      client: 'WebView page',
+      uri: uri,
+      statusCode: statusCode,
+      details: description,
+    );
   }
 
   /// Pass this to the WebView's JavaScript message callback.
@@ -79,6 +108,7 @@ class InspectorWebViewBridge {
       ('socket', 'sent') => NetworkPhase.sent,
       ('socket', 'received') => NetworkPhase.received,
       ('socket', 'closed') => NetworkPhase.closed,
+      ('stream', 'received') => NetworkPhase.received,
       ('console', 'console') => NetworkPhase.console,
       _ => null,
     };
@@ -119,7 +149,7 @@ class InspectorWebViewBridge {
         (kind == 'http' && phase == NetworkPhase.error);
     // One-off events and unmatched terminal frames never consume a slot.
     final existingSession = _sessions[key];
-    final session = phase == NetworkPhase.console
+    final session = phase == NetworkPhase.console || kind == 'stream'
         ? startSession()
         : terminal
             ? _sessions.remove(key) ?? startSession()
@@ -140,6 +170,7 @@ class InspectorWebViewBridge {
           httpProtocol ??
           NetworkProtocol.http,
       'socket' => NetworkProtocol.webSocket,
+      'stream' => NetworkProtocol.serverSentEvents,
       _ => NetworkProtocol.webView,
     };
     inspector.record(
@@ -178,14 +209,13 @@ class InspectorWebViewBridge {
           : null,
       details: phase == NetworkPhase.closed && closeCode is int
           ? 'Code $closeCode'
-          : null,
+          : _string(decoded, 'details'),
       payload: switch (phase) {
         NetworkPhase.request => httpRequestPreview(
             payload,
             protocol,
             inspector.maxPayloadBytes,
           ),
-        NetworkPhase.console => _consolePayload(payload),
         _ => payload,
       },
     );
@@ -225,33 +255,6 @@ class InspectorWebViewBridge {
       _pendingMessage =
           (id: id, origin: origin, next: index + 1, data: pending.data);
     }
-  }
-
-  Object? _consolePayload(Object? payload) {
-    if (!inspector.capturePayloads) return null;
-    if (payload is! List || payload.isEmpty) return payload;
-
-    // Decode JSON-string arguments before storing the list so the shared
-    // sanitizer can redact keys inside console.log(JSON.stringify(data)).
-    return [
-      for (final argument in payload.take(16)) _consoleArgument(argument),
-    ];
-  }
-
-  Object? _consoleArgument(Object? argument) {
-    if (argument is! String) return argument;
-    if (inspector.maxPayloadBytes > 0 &&
-        argument.length > inspector.maxPayloadBytes) {
-      return '[Capture limit exceeded]';
-    }
-    try {
-      final decoded = jsonDecode(argument);
-      if (decoded is Map || decoded is List) return decoded;
-    } on FormatException {
-      // The capture policy still controls unstructured console text.
-    }
-    if (inspector.capturePlainText || argument.trim().isEmpty) return argument;
-    return '[Console text omitted]';
   }
 
   String? _string(Map<String, dynamic> event, String key) {

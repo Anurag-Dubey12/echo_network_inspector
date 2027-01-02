@@ -67,11 +67,14 @@ bool _matchesTerm(InspectionEntry entry, _QueryTerm term) {
     'duration' => _matchesDuration(entry.duration, value),
     'is' => switch (value) {
         'mocked' => entry.mocked,
-        'log' => entry.isLog,
+        'log' => entry.isConsole,
         'pinned' => entry.pinned,
         _ => false,
       },
-    'level' => entry.isLog && event.label.toLowerCase().startsWith(value),
+    'level' => entry.isConsole &&
+        (event.label.toLowerCase().startsWith(value) ||
+            // A browser calls this level "warn".
+            event.isWebConsole && value == 'warning' && event.label == 'warn'),
     'method' => entry.isHttp && event.label.toLowerCase() == value,
     'phase' => event.phase.name.toLowerCase() == value,
     'event' => entry.socketEventName?.toLowerCase().contains(value) ?? false,

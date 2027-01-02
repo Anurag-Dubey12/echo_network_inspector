@@ -76,7 +76,7 @@ void main() {
     final full = EchoNativeCapture(inspector, captureBodies: true)..start();
     await Future<void>.delayed(Duration.zero);
     expect(arguments, [
-      {'maxBodyBytes': 1024 * 1024},
+      {'maxBodyBytes': 0x7fffffff},
     ]);
     await emit({
       ...request,

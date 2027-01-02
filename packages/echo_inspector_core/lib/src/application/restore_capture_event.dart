@@ -29,11 +29,16 @@ NetworkEvent restoreCaptureEvent(
               event.payload!,
               onIncomplete: () => incomplete = true,
             )
-          : sanitizer.payload(
-              event.payload,
-              mediaType,
-              onIncomplete: () => incomplete = true,
-            )
+          : event.isWebConsole && event.payload != null
+              ? sanitizer.consoleText(
+                  event.payload,
+                  onIncomplete: () => incomplete = true,
+                )
+              : sanitizer.payload(
+                  event.payload,
+                  mediaType,
+                  onIncomplete: () => incomplete = true,
+                )
       : null;
   return NetworkEvent(
     id: id ?? event.id,

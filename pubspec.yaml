@@ -13,7 +13,7 @@ dependencies:
   echo_inspector_dio: ^0.3.2
   echo_inspector_http: ^0.3.2
   echo_inspector_websocket: ^0.3.1
-  echo_inspector_webview: ^0.3.0
+  echo_inspector_webview: ^0.3.1
 
 dev_dependencies:
   flutter:

@@ -26,7 +26,7 @@ Only metadata is captured by default. To see headers and text bodies as well:
 final nativeCapture = EchoNativeCapture(inspector, captureBodies: true)..start();
 ```
 
-ECHO masks sensitive fields before it stores them. JSON, XML, form, and text bodies up to 1 MiB are copied, or up to `maxPayloadBytes` if you set a lower limit. Binary, larger, and one-time bodies and event streams are left out. Plain text also needs `capturePlainText: true`. On Android, OkHttp then returns a text response only after its first 1 MiB or its end has arrived, so leave this off for responses that stay open.
+ECHO masks sensitive fields before it stores them. JSON, XML, form, and text bodies are copied in full. Set `maxPayloadBytes` on the inspector to leave out larger ones. Binary and one-time bodies and event streams are left out. Copying needs free phone memory, so set a limit if your app handles very large responses. Plain text also needs `capturePlainText: true`. On Android, OkHttp then returns a text response only after all of it has arrived, so leave this off for responses that stay open.
 
 ## Android
 

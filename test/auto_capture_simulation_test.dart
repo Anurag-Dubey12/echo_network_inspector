@@ -107,6 +107,17 @@ void main() {
         greaterThanOrEqualTo(60));
   });
 
+  test('large readable bodies are kept in full', () async {
+    final value = 'x' * (6 * 1024 * 1024);
+    await post('/orders', jsonEncode({'item': value, 'end': 'last'}));
+    final [request, response] = inspector.events;
+    for (final event in [request, response]) {
+      expect(event.payloadIncomplete, isNot(isTrue));
+      expect(event.payload!.length, greaterThan(value.length));
+      expect(event.payload, contains('last'));
+    }
+  });
+
   test('calls no rule matches keep their normal path', () async {
     inspector.mocks.add(EchoMock(url: '/other'));
     await post('/orders', '{}');

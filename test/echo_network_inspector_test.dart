@@ -730,6 +730,88 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  test('WebView console text is kept and masked when saved', () {
+    final inspector = EchoNetworkInspector(maxEvents: 2);
+    addTearDown(inspector.dispose);
+    final bridge = InspectorWebViewBridge(
+      inspector,
+      allowedOrigins: {'https://example.com'},
+    );
+    void emit(String id, Map<String, Object?> event) => bridge.handleMessage(
+          jsonEncode({'id': id, 'page': 'https://example.com/', ...event}),
+        );
+    emit('call', {
+      'kind': 'http',
+      'phase': 'response',
+      'label': 'GET',
+      'url': '/orders',
+      'status': 200,
+    });
+    for (var i = 0; i < 5; i++) {
+      emit('log-$i', {
+        'kind': 'console',
+        'phase': 'console',
+        'label': 'error',
+        'payload': [
+          'password: hunter2',
+          [1, 2],
+        ],
+      });
+    }
+    // A chatty page cannot push out its own calls.
+    expect(inspector.events.first.url, 'https://example.com/orders');
+    expect(inspector.events, hasLength(3));
+    expect(inspector.entryCount, 1);
+    final log = inspector.events.last;
+    expect(inspector.payloadForDisplay(log), startsWith('password: hunter2 ['));
+    expect(log.payload, startsWith('password: [REDACTED] ['));
+    final restored = decodeEchoTrace(encodeEchoTrace(inspector.events)).last;
+    expect(restored.payload, log.payload);
+  });
+
+  test('WebView records stream messages and pages that fail to open', () {
+    final inspector = EchoNetworkInspector();
+    addTearDown(inspector.dispose);
+    final bridge = InspectorWebViewBridge(
+      inspector,
+      allowedOrigins: {'https://example.com'},
+      captureResources: true,
+    );
+    expect(
+      bridge.initializationScript,
+      contains('captureResources = true'),
+    );
+    expect(
+      bridge.initializationScript,
+      isNot(matches(RegExp('__(ORIGINS|LIMIT|PAYLOADS|RESOURCES)__'))),
+    );
+    bridge.handleMessage(
+      jsonEncode({
+        'id': 'event-1',
+        'page': 'https://example.com/',
+        'kind': 'stream',
+        'phase': 'received',
+        'label': 'SSE',
+        'url': '/prices',
+        'details': 'price',
+        'payload': '{"value":1}',
+      }),
+    );
+    final message = inspector.events.single;
+    expect(message.protocol, NetworkProtocol.serverSentEvents);
+    expect(message.details, 'price');
+    expect(message.payload, contains('"value": 1'));
+
+    bridge
+      ..recordLoadError('https://example.com/?token=private', 'No internet')
+      ..recordLoadError(null, 'Not found', statusCode: 404);
+    final [_, offline, missing] = inspector.events;
+    expect(offline.phase, NetworkPhase.error);
+    expect(offline.url, isNot(contains('private')));
+    expect(offline.details, 'No internet');
+    expect(missing.isFailure, isTrue);
+  });
+
   test(
     'WebView console previews respect text and payload capture settings',
     () {
@@ -760,12 +842,9 @@ void main() {
         final event = inspector.events.single;
         expect(event.phase, NetworkPhase.console);
         if (capturePayloads) {
-          expect(jsonDecode(event.payload!), [
-            '[Console text omitted]',
-            {'orderId': 42},
-            false,
-            null,
-          ]);
+          expect(event.payload, startsWith('private text {'));
+          expect(event.payload, contains('"orderId": 42'));
+          expect(event.payload, endsWith('} false null'));
         } else {
           expect(event.payload, isNull);
         }

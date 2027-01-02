@@ -1,14 +1,14 @@
 name: echo_inspector_webview
 repository: https://github.com/Anurag-Dubey12/echo_network_inspector
-description: Optional JavaScript capture bridge for embedded WebViews.
-version: 0.3.0
+description: Capture API calls, console messages, JavaScript errors, and sockets from WebView pages in ECHO Inspector.
+version: 0.3.1
 
 environment:
   sdk: ^3.3.0
   flutter: '>=3.19.0'
 
 dependencies:
-  echo_inspector_core: ^0.3.0
+  echo_inspector_core: ^0.3.2
 
 dev_dependencies:
   flutter_lints: '>=4.0.0 <7.0.0'

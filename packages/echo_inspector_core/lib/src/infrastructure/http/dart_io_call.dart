@@ -24,8 +24,15 @@ final class DartIoCall {
         _session = _inspector.beginCaptureSession(),
         _startedAt = DateTime.now();
 
-  /// A download can be far larger than a body worth reading.
-  static const _maxBody = 5 * 1024 * 1024;
+  /// Files such as videos have no readable body, so they are not held in
+  /// memory past this size. Text has no limit here.
+  static const _maxFileBytes = 5 * 1024 * 1024;
+  static final _fileType = RegExp(
+    r'^\s*((image/(?!svg)|video/|audio/|font/)|'
+    r'application/(octet-stream|pdf|zip|gzip|x-tar|x-7z-compressed|'
+    r'vnd\.android\.package-archive)\b)',
+    caseSensitive: false,
+  );
   static const _client = 'dart:io';
 
   final EchoNetworkInspector _inspector;
@@ -49,9 +56,9 @@ final class DartIoCall {
   void pauseClock() => _stopwatch.stop();
   void resumeClock() => _stopwatch.start();
 
-  bool keepsBody(int size) =>
+  bool keepsBody(int size, String? contentType) =>
       _inspector.capturePayloads &&
-      size <= _maxBody &&
+      (size <= _maxFileBytes || !_fileType.hasMatch(contentType ?? '')) &&
       (_inspector.maxPayloadBytes == 0 || size <= _inspector.maxPayloadBytes);
 
   Uri get _captureUri => httpCaptureUri(_uri, _protocol);
@@ -135,7 +142,7 @@ final class DartIoCall {
           size += chunk.length;
           if (decoder != null) {
             decoder.add(chunk);
-          } else if (readable && !sse && keepsBody(size)) {
+          } else if (readable && !sse && keepsBody(size, type)) {
             body.add(chunk);
           } else {
             body.clear();

@@ -72,7 +72,7 @@ final class CaptureTimeline {
     _bytes += size;
 
     // Logs have their own limit so a chatty app cannot push out its traffic.
-    if (event.isAppLog) {
+    if (event.isAppLog || event.isWebConsole) {
       if (++_logs > capacity) {
         for (final entry in _groups.entries) {
           if (!_isLog(entry.value) || _isPinned(entry.value)) continue;
@@ -150,7 +150,8 @@ final class CaptureTimeline {
 
   bool _isPinned(List<NetworkEvent> group) => group.first.isPinned;
 
-  bool _isLog(List<NetworkEvent> group) => group.first.isAppLog;
+  bool _isLog(List<NetworkEvent> group) =>
+      group.first.isAppLog || group.first.isWebConsole;
 
   void _drop(int key) {
     final dropped = _groups.remove(key)!;

@@ -9,6 +9,7 @@
 - Decode JWTs and check their expiry in call details. Tokens stay masked in shared data.
 - Send simulated WebSocket messages to the app.
 - Record any SDK call with `inspector.track`.
+- See much more of a WebView page: plain console text, JavaScript errors with stacks, failed files, event streams, beacons, forms, and page load time.
 - Use mocks, network presets, saved captures, and breakpoints on every call that automatic capture sees.
 - Get an alert in **Problems** when a response field disappears, changes type, or becomes null.
 - Follow expired logins in the new **Login** tab, and find token refresh loops in **Problems**.

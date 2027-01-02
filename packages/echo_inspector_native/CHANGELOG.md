@@ -1,6 +1,6 @@
 ## 0.3.1
 
-- Add `EchoNativeCapture(captureBodies: true)` to record headers and text bodies up to 1 MiB. It is off by default.
+- Add `EchoNativeCapture(captureBodies: true)` to record headers and complete text bodies. It is off by default.
 
 ## 0.3.0
 

@@ -77,7 +77,18 @@ class _WebViewDemoState extends State<WebViewDemo> {
                 : NavigationDecision.prevent;
           },
           onWebResourceError: (error) {
-            if (error.isForMainFrame == true) _showLoadError();
+            if (error.isForMainFrame != true) return;
+            bridge.recordLoadError(error.url, error.description);
+            _showLoadError();
+          },
+          onPageStarted: (_) async {
+            final script = bridge.initializationScript;
+            if (script.isEmpty) return;
+            try {
+              await _controller.runJavaScript(script);
+            } catch (_) {
+              // The page may not accept scripts yet. It runs again below.
+            }
           },
           onPageFinished: (_) async {
             if (!mounted || _error != null) return;

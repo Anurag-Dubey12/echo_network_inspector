@@ -18,7 +18,7 @@ final class EchoHttpClientRequest implements HttpClientRequest {
 
   void _keep(List<int> data) {
     _size += data.length;
-    if (_call.keepsBody(_size)) {
+    if (_call.keepsBody(_size, headers.value(HttpHeaders.contentTypeHeader))) {
       _body.add(data);
     } else {
       _body.clear();

@@ -1,3 +1,11 @@
+## 0.3.1
+
+- Show plain console text. It is masked when saved or shared.
+- Capture more console methods, full error stacks, nested objects, and `%s` formatting.
+- Record uncaught errors, rejected promises, files that fail to load, server-sent events, beacons, POST forms, page load time, and address changes.
+- List calls that finished before the script ran, and files that loaded with `captureResources: true`.
+- Add `recordLoadError` for pages that cannot open.
+
 ## 0.3.0
 
 - Depend on ECHO Core 0.3 for the default full-payload capture policy.

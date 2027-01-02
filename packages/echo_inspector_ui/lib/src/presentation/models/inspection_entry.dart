@@ -15,6 +15,9 @@ final class InspectionEntry {
 
   bool get mocked => event.mocked || (request?.mocked ?? false);
   bool get isLog => event.isAppLog;
+
+  /// An app log or a WebView console message.
+  bool get isConsole => isLog || event.isWebConsole;
   bool get isHttp => event.isHttpExchange;
   bool get pending => isHttp && event.phase == NetworkPhase.request;
   bool get cancelled => event.phase == NetworkPhase.cancelled;
@@ -25,7 +28,9 @@ final class InspectionEntry {
       event.graphQlOutcome == null &&
       (event.statusCode ?? 0) ~/ 100 == 2;
   bool get failed =>
-      event.isFailure || isLog && event.label == EchoLogLevel.error.label;
+      event.isFailure ||
+      isLog && event.label == EchoLogLevel.error.label ||
+      event.isWebConsole && event.label == 'error';
   String? get note => request?.note ?? event.note;
   bool get pinned => note != null;
   String? get isolate => request?.isolate ?? event.isolate;

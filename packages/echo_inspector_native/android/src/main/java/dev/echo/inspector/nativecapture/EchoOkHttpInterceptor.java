@@ -19,7 +19,7 @@ import okio.Buffer;
 /**
  * Records an app-owned client's calls.
  *
- * <p>Streams are left alone unless the app asked for bodies. Then small text bodies are copied.
+ * <p>Streams are left alone unless the app asked for bodies. Then text bodies are copied.
  */
 public final class EchoOkHttpInterceptor implements Interceptor {
   @Override
@@ -98,8 +98,8 @@ public final class EchoOkHttpInterceptor implements Interceptor {
       Buffer copy = new Buffer();
       body.writeTo(copy);
       return copy.readByteArray();
-    } catch (IOException | RuntimeException ignored) {
-      // OkHttp reports the same problem when it sends the body.
+    } catch (IOException | RuntimeException | OutOfMemoryError ignored) {
+      // A body can be too big to copy. OkHttp reports any other problem when it sends it.
       return null;
     }
   }
@@ -117,8 +117,8 @@ public final class EchoOkHttpInterceptor implements Interceptor {
     try {
       byte[] copy = response.peekBody(limit + 1L).bytes();
       return copy.length == 0 || copy.length > limit ? null : copy;
-    } catch (IOException | RuntimeException ignored) {
-      // The app sees the same problem when it reads the response.
+    } catch (IOException | RuntimeException | OutOfMemoryError ignored) {
+      // A body can be too big to copy. The app sees any other problem when it reads it.
       return null;
     }
   }

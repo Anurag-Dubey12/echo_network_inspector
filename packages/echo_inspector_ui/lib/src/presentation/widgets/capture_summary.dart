@@ -19,7 +19,7 @@ class CaptureSummary extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final failures = entries.where((row) => row.failed).length;
-    final logs = entries.where((row) => row.isLog).length;
+    final logs = entries.where((row) => row.isConsole).length;
     final traffic = entries.length - logs;
     final pending = entries.where((row) => row.pending).length;
     return Padding(

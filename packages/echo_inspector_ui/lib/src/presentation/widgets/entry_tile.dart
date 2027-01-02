@@ -9,7 +9,8 @@ Color entryAccent(BuildContext context, InspectionEntry entry) {
   final colors = Theme.of(context).colorScheme;
   if (entry.failed) return inspectorFailure(context);
   if (entry.pending ||
-      entry.isLog && entry.event.label == EchoLogLevel.warning.label) {
+      entry.isLog && entry.event.label == EchoLogLevel.warning.label ||
+      entry.event.isWebConsole && entry.event.label == 'warn') {
     return colors.tertiary;
   }
   if (entry.cancelled) return colors.onSurfaceVariant;
@@ -102,7 +103,8 @@ class EntryTile extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.titleSmall?.copyWith(
                             fontWeight: FontWeight.w700,
-                            color: entry.isHttp || entry.isLog ? accent : null,
+                            color:
+                                entry.isHttp || entry.isConsole ? accent : null,
                           ),
                         ),
                       ),
@@ -209,7 +211,7 @@ class EntryTile extends StatelessWidget {
                 ],
               ),
             ),
-            if (entry.isHttp || entry.failed && !entry.isLog) ...[
+            if (entry.isHttp || entry.failed && !entry.isConsole) ...[
               const SizedBox(width: 12),
               Text(
                 statusLabel(entry),

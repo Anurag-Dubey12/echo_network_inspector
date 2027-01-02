@@ -142,6 +142,10 @@ final class NetworkEvent {
       source == NetworkSource.protocol &&
       phase == NetworkPhase.console;
 
+  /// Whether a WebView page wrote this to its JavaScript console.
+  bool get isWebConsole =>
+      source == NetworkSource.webView && phase == NetworkPhase.console;
+
   bool get isHttpExchange =>
       (source == NetworkSource.http || source == NetworkSource.webView) &&
       switch (phase) {

@@ -30,6 +30,7 @@ void main() {
             ..statusCode = 302
             ..headers.set('location', '/orders');
         case '/big':
+          response.headers.contentType = ContentType('video', 'mp4');
           final chunk = List.filled(1024 * 1024, 65);
           for (var i = 0; i < 6; i++) {
             response.add(chunk);
@@ -130,7 +131,7 @@ void main() {
     expect(requests(), hasLength(3));
   });
 
-  test('follows redirects as one call and keeps large bodies out', () async {
+  test('follows redirects as one call and keeps large files out', () async {
     final client = HttpClient();
     addTearDown(client.close);
     await send(client, 'get', '/moved');

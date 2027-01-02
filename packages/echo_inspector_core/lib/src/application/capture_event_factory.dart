@@ -140,14 +140,20 @@ final class CaptureEventFactory {
         };
     var payloadIncomplete = !capturePayloads && payload != null;
     final hidden = _display == null ? null : <HiddenJson>[];
-    final preview = capturePayloads
-        ? sanitizer.payload(
-            payload,
-            contentType,
-            onIncomplete: () => payloadIncomplete = true,
-            hidden: hidden,
-          )
-        : null;
+    final console = source == NetworkSource.webView &&
+        phase == NetworkPhase.console &&
+        payload is List;
+    void markIncomplete() => payloadIncomplete = true;
+    final preview = !capturePayloads
+        ? null
+        : console
+            ? sanitizer.consoleText(payload, onIncomplete: markIncomplete)
+            : sanitizer.payload(
+                payload,
+                contentType,
+                onIncomplete: markIncomplete,
+                hidden: hidden,
+              );
     final event = NetworkEvent(
       id: id,
       session: session,
@@ -193,7 +199,9 @@ final class CaptureEventFactory {
       final revealed = hidden!.isNotEmpty;
       final displayPayload = !revealed &&
               (preview?.contains(CaptureSanitizer.redactedValue) ?? false)
-          ? display.payload(payload, contentType, onIncomplete: () {})
+          ? console
+              ? display.consoleText(payload, onIncomplete: () {})
+              : display.payload(payload, contentType, onIncomplete: () {})
           : null;
       if (displayHeaders != null || displayPayload != null || revealed) {
         _previews[event] = DisplayPreview(

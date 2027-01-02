@@ -185,7 +185,7 @@ Use `stream` and `sink` as usual, and close the sink when you finish. If a JSON 
 
 ### WebView
 
-ECHO records fetch, XHR, WebSocket, and console activity from pages you trust. Three parts connect it to your `WebViewController`:
+See everything a trusted page does: API calls with full bodies, console messages, JavaScript errors, WebSockets, live event streams, forms, and files that fail to load. Connect it to your `WebViewController`:
 
 ```dart
 final bridge = InspectorWebViewBridge(
@@ -196,11 +196,19 @@ await controller.addJavaScriptChannel(
   InspectorWebViewBridge.channelName,
   onMessageReceived: (message) => bridge.handleMessage(message.message),
 );
-// Run this from NavigationDelegate.onPageFinished.
-await controller.runJavaScript(bridge.initializationScript);
+Future<void> capture(String url) =>
+    controller.runJavaScript(bridge.initializationScript);
+await controller.setNavigationDelegate(
+  NavigationDelegate(
+    onPageStarted: capture, // Catches early API calls.
+    onPageFinished: capture, // Running it twice is safe.
+    onWebResourceError: (error) =>
+        bridge.recordLoadError(error.url, error.description),
+  ),
+);
 ```
 
-Also limit navigation to your own pages. [Complete WebView setup](https://pub.dev/packages/echo_inspector_webview#attach-to-a-webview-controller)
+Do this before you open the page, and limit navigation to your own pages. Add `captureResources: true` to the bridge to list every image and script too. [Complete WebView setup](https://pub.dev/packages/echo_inspector_webview#attach-to-a-webview-controller)
 
 ### gRPC, MQTT, and Firestore
 
@@ -303,7 +311,7 @@ Tap a chip such as **Errors**, **Slow**, or **Logs**, or type in the search box.
 | `body:expired` | Calls with this text in the request or response body |
 | `flow:"Checkout"` | Calls made during one action |
 | `event:order.updated phase:received` | Incoming socket messages with this name |
-| `source:webview phase:console` | JavaScript console messages |
+| `source:webview phase:console` | JavaScript console messages. Add `level:error` for errors only |
 | `is:mocked` | Calls that ECHO faked or changed |
 | `is:pinned` | Calls you pinned |
 | `is:log level:error` | Errors from app logs |
@@ -588,7 +596,7 @@ final inspector = EchoInspector(
 | `safeMode` | `false` | Keeps only failed calls, without private data. Made for live apps |
 | `maxEvents` | `500` | Limits how many calls are kept |
 | `maxRetainedBytes` | 64 MiB | Limits memory used by bodies and drops the oldest calls first. `0` removes the limit |
-| `maxPayloadBytes` | `0` (no limit) | Limits the size of each body |
+| `maxPayloadBytes` | `0` (no limit) | Limits the size of each body. By default, JSON and other readable bodies are shown in full, however large |
 
 ECHO masks common secrets such as `Authorization`, `Cookie`, `X-API-Key`, `password`, `token`, and `session` in headers, addresses, and structured bodies. Spelling style does not matter: `access_token` and `accessToken` are treated the same. Add your app's own private fields with `sensitiveKeys`.
 
@@ -640,6 +648,7 @@ Most apps keep one inspector for their whole life. If a shorter-lived object own
 | The circle does not appear | Pass `inspector.navigatorKey` to `MaterialApp` or GoRouter. Check that this is a debug build, or set `enabled` |
 | A call is missing | It used a client that is not connected. Try `captureAllHttp: true`, and create the inspector before other clients |
 | A Dio error is missing | Add ECHO before the interceptor that rejects the call |
+| The body says `Capture limit exceeded` | You set `maxPayloadBytes`, or the call moved a file over 5 MiB, such as a video |
 | The body says `[Text payload omitted]` | Set `capturePlainText: true` |
 | Older calls disappeared | Raise `maxEvents` or `maxRetainedBytes` |
 | A mock does nothing | Check that the URL matches, the mock is switched on, and the call uses Dio, `package:http`, or `captureAllHttp` |

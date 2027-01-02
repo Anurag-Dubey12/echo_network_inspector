@@ -21,17 +21,18 @@ final class EchoNativeCapture {
 
   final EchoNetworkInspector inspector;
 
-  /// Adds headers and text bodies up to 1 MiB, or `maxPayloadBytes` if lower.
+  /// Adds headers and complete text bodies. Set `maxPayloadBytes` on the
+  /// inspector to leave out larger ones.
   ///
-  /// Sensitive values are masked before they are stored. Binary, streamed, and
-  /// larger bodies are left out.
+  /// Sensitive values are masked before they are stored. Binary and streamed
+  /// bodies are left out.
   final bool captureBodies;
   final void Function(Object error, StackTrace stack)? onError;
 
   static const _channel = EventChannel('dev.echo.inspector/native_traffic');
   static final _method = RegExp(r'^[A-Z][A-Z0-9_-]{0,31}$');
   static const _activeLimit = 256;
-  static const _maxBody = 1024 * 1024;
+  static const _noLimit = 0x7fffffff;
 
   final _sessions = <String, _NativeSession>{};
   StreamSubscription<Object?>? _subscription;
@@ -61,7 +62,7 @@ final class EchoNativeCapture {
   Map<String, Object>? get _options {
     if (!_wantsBodies) return null;
     final limit = inspector.maxPayloadBytes;
-    return {'maxBodyBytes': limit == 0 ? _maxBody : min(limit, _maxBody)};
+    return {'maxBodyBytes': limit == 0 ? _noLimit : min(limit, _noLimit)};
   }
 
   Future<void> stop() async {
