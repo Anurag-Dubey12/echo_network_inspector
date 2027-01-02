@@ -25,11 +25,15 @@ void recordOrderUpdate(int orderId) {
 }
 ```
 
-Capture defaults to debug builds. Pass the same inspector to your adapters or record protocol events from your own callbacks. Dispose the inspector after its clients and listeners are finished. Import `package:echo_inspector_core/diagnostics.dart` for JSON snapshot export and import, sanitized HAR export with `encodeEchoHar`, and the debug VM Service integration. `maxEvents` limits retained traffic rows, and each HTTP exchange counts as one row. Read `droppedEntries` to see how many rows were evicted. Supported payloads have no per-body byte limit by default. Set `maxPayloadBytes` to a positive value to cap retained bodies.
+Capture defaults to debug builds. Pass the same inspector to your adapters or record protocol events from your own callbacks. Dispose the inspector after its clients and listeners are finished. Import `package:echo_inspector_core/diagnostics.dart` for JSON snapshot export and import, sanitized HAR and Postman export with `encodeEchoHar` and `encodeEchoPostman`, and the debug VM Service integration. `maxEvents` limits retained traffic rows, and each HTTP exchange counts as one row. Read `droppedEntries` to see how many rows were evicted. Supported payloads have no per-body byte limit by default. Set `maxPayloadBytes` to a positive value to cap retained bodies.
 
 ## Floating counter
 
 Set `EchoNetworkInspector(showOverlayBubble: false)` to hide a mounted ECHO counter while capture continues. The setting defaults to `true`. Add `EchoInspectorOverlay` from `echo_inspector_ui` 0.2.1 or newer to display it.
+
+## Tests, live apps, and isolates
+
+Call `inspector.startNetworkCheck()` in a test and `verify` the number, speed, and result of the calls that follow. Use `safeMode: true` with `onFailure` to report failed calls from a released app without storing private data. Import `package:echo_inspector_core/isolates.dart` to see calls made in background isolates. [Guide](https://pub.dev/packages/echo_network_inspector#find-your-scenario)
 
 ## Replay and history
 

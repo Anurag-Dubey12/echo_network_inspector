@@ -66,6 +66,10 @@ String formatEchoCaptureReport(
     }
     if (main.url case final url?) report.writeln('URL: $url');
     if (main.client case final client?) report.writeln('Client: $client');
+    if (main.isolate case final name?) report.writeln('Isolate: $name');
+    if (main.note case final note? when note.isNotEmpty) {
+      report.writeln('Note: $note');
+    }
     if (main.mocked || response?.mocked == true) {
       report.writeln('Mocked by ECHO: true');
     }

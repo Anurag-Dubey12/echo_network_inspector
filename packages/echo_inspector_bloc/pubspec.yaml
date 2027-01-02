@@ -1,0 +1,17 @@
+name: echo_inspector_bloc
+repository: https://github.com/Anurag-Dubey12/echo_network_inspector
+description: Optional BLoC observer for ECHO Network Inspector. Shows events, state changes, and errors beside network calls.
+version: 0.1.0
+
+environment:
+  sdk: ^3.3.0
+  flutter: '>=3.19.0'
+
+dependencies:
+  bloc: '>=8.1.2 <10.0.0'
+  echo_inspector_core: ^0.3.2
+
+dev_dependencies:
+  flutter_lints: '>=4.0.0 <7.0.0'
+  flutter_test:
+    sdk: flutter

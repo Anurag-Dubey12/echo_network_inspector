@@ -1,6 +1,7 @@
 import 'package:echo_inspector_core/echo_inspector_core.dart';
 import 'package:flutter/material.dart';
 
+import 'enums/echo_alerts.dart';
 import 'inspector_overlay.dart';
 
 /// Attaches the floating ECHO counter to the app navigator.
@@ -10,8 +11,12 @@ class InspectorNavigation {
     required this.inspector,
     GlobalKey<NavigatorState>? navigatorKey,
     this.showWhenEmpty = true,
+    this.alerts = EchoAlerts.none,
   }) : navigatorKey = navigatorKey ?? GlobalKey<NavigatorState>() {
-    if (!inspector.showOverlayBubble || !inspector.isCapturing) return;
+    final hasAlerts = alerts != EchoAlerts.none && !inspector.safeMode;
+    if (!inspector.isCapturing || !inspector.showOverlayBubble && !hasAlerts) {
+      return;
+    }
     final binding = WidgetsFlutterBinding.ensureInitialized();
     binding.addPostFrameCallback(_syncOverlay);
     binding.ensureVisualUpdate();
@@ -23,11 +28,30 @@ class InspectorNavigation {
   /// Whether to show the counter before the first captured entry.
   final bool showWhenEmpty;
 
+  /// Which events show a pop-up, even when the counter is hidden.
+  final EchoAlerts alerts;
+
   OverlayState? _overlay;
   OverlayEntry? _entry;
   bool _disposed = false;
 
+  String? _lastPage;
+
+  /// The name of the visible page. A dialog or sheet belongs to its page.
+  String? get currentScreen {
+    Route<dynamic>? top;
+    // Returning true keeps every route. This is the public way to read the top.
+    navigatorKey.currentState?.popUntil((route) {
+      top = route;
+      return true;
+    });
+    if (top != null && top is! PopupRoute) _lastPage = top!.settings.name;
+    return _lastPage;
+  }
+
   void _syncOverlay(Duration _) {
+    // Remember the page under a dialog that opens before the next call.
+    currentScreen;
     if (_disposed || !inspector.isCapturing) {
       _removeEntry();
       return;
@@ -42,6 +66,7 @@ class InspectorNavigation {
               inspector: inspector,
               navigatorKey: navigatorKey,
               showWhenEmpty: showWhenEmpty,
+              alerts: alerts,
               child: const SizedBox.shrink(),
             ),
           ),

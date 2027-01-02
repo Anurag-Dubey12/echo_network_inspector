@@ -1,3 +1,7 @@
+## 0.3.1
+
+- Add `EchoNativeCapture(captureBodies: true)` to record headers and complete text bodies. It is off by default.
+
 ## 0.3.0
 
 - Depend on ECHO Core 0.3 for the default full-payload capture policy.

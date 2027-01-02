@@ -26,6 +26,7 @@ class InspectorDioInterceptor extends Interceptor {
         NetworkProtocol? protocol,
         Uri uri,
         bool mocked,
+        HttpCallClaim claim,
       })>();
 
   @override
@@ -69,6 +70,8 @@ class InspectorDioInterceptor extends Interceptor {
       protocol: protocol,
       uri: captureUri,
       mocked: mocked,
+      // Automatic capture sees the same call below and must not repeat it.
+      claim: httpCallClaims(inspector).add(options.method, uri),
     );
     inspector.record(
       session: session.id,
@@ -318,6 +321,7 @@ class InspectorDioInterceptor extends Interceptor {
     final request = _requests[options];
     if (request == null) return;
     _requests[options] = null;
+    request.claim.release();
     final contentType =
         response?.headers[Headers.contentTypeHeader]?.firstOrNull;
     final protocol = httpResponseProtocol(contentType) ?? request.protocol;

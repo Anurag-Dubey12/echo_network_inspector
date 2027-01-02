@@ -28,6 +28,8 @@ class _EchoSampleAppState extends State<EchoSampleApp> {
     enabled: true,
     showOverlayBubble: true,
     capturePlainText: true,
+    captureAllHttp: true,
+    alerts: EchoAlerts.failures,
     showSensitiveValues: false,
   );
 

@@ -15,6 +15,9 @@ final class InspectionEntry {
 
   bool get mocked => event.mocked || (request?.mocked ?? false);
   bool get isLog => event.isAppLog;
+
+  /// An app log or a WebView console message.
+  bool get isConsole => isLog || event.isWebConsole;
   bool get isHttp => event.isHttpExchange;
   bool get pending => isHttp && event.phase == NetworkPhase.request;
   bool get cancelled => event.phase == NetworkPhase.cancelled;
@@ -25,11 +28,12 @@ final class InspectionEntry {
       event.graphQlOutcome == null &&
       (event.statusCode ?? 0) ~/ 100 == 2;
   bool get failed =>
-      !cancelled &&
-      (event.phase == NetworkPhase.error ||
-          isLog && event.label == EchoLogLevel.error.label ||
-          event.graphQlOutcome == GraphQlOutcome.failure ||
-          (event.statusCode ?? 0) >= 400);
+      event.isFailure ||
+      isLog && event.label == EchoLogLevel.error.label ||
+      event.isWebConsole && event.label == 'error';
+  String? get note => request?.note ?? event.note;
+  bool get pinned => note != null;
+  String? get isolate => request?.isolate ?? event.isolate;
   NetworkEvent? get result => isHttp && !pending ? event : null;
   NetworkEvent? get sent => request ?? (pending ? event : null);
   DateTime get start =>
@@ -41,6 +45,7 @@ final class InspectionEntry {
   int get session => event.session;
   NetworkPlatform? get platform => event.platform ?? request?.platform;
   NetworkTrace? get trace => event.trace ?? request?.trace;
+  String? get screen => request?.screen ?? event.screen;
   late final Uri? uri = Uri.tryParse(event.url ?? request?.url ?? '');
   String get path {
     final value = uri?.path;
@@ -98,9 +103,17 @@ String? capturedHeader(NetworkEvent? event, String name) {
 
 /// Uses the observed body length, or the declared length when available.
 String? capturedBodySize(NetworkEvent? event) {
+  final size = capturedBodyBytes(event);
+  return size == null ? null : byteLabel(size);
+}
+
+int? capturedBodyBytes(NetworkEvent? event) {
   final size = event?.bodyBytes ??
       int.tryParse(capturedHeader(event, 'content-length') ?? '');
-  if (size == null || size < 0) return null;
+  return size == null || size < 0 ? null : size;
+}
+
+String byteLabel(int size) {
   if (size < 1024) return '$size B';
   if (size < 1024 * 1024) return '${(size / 1024).toStringAsFixed(1)} KiB';
   return '${(size / (1024 * 1024)).toStringAsFixed(1)} MiB';
@@ -152,17 +165,26 @@ String phaseLabel(NetworkPhase phase) => switch (phase) {
       NetworkPhase.cancelled => 'Cancelled',
     };
 
-/// Advances an open HTTP exchange without changing the selected request.
+/// Advances an open entry without changing the selected request.
 /// A later request sharing the session starts a different exchange.
-InspectionEntry refreshHttpDetails(
+InspectionEntry refreshDetails(
   InspectionEntry current,
   Iterable<NetworkEvent> sessionEvents,
 ) {
   var latest = current;
   for (final event in sessionEvents) {
+    // Pinning replaces an event with a copy that carries the note.
+    if (event.id == latest.request?.id || event.id == latest.event.id) {
+      final sent = event.id == latest.request?.id;
+      latest = InspectionEntry(
+        sent ? latest.event : event,
+        request: sent ? event : latest.request,
+      );
+      continue;
+    }
     if (!event.isHttpExchange || event.id <= current.event.id) continue;
     if (event.phase == NetworkPhase.request) break;
-    latest = InspectionEntry(event, request: current.sent);
+    latest = InspectionEntry(event, request: latest.sent);
   }
   return latest;
 }

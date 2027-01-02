@@ -25,7 +25,7 @@ Future<LauncherAction?> showLauncherActions(
       ),
     );
 
-/// Positions two icon shortcuts inward from the draggable counter.
+/// Positions three icon shortcuts inward from the draggable counter.
 class LauncherActions extends StatelessWidget {
   const LauncherActions({
     super.key,
@@ -71,6 +71,16 @@ class LauncherActions extends StatelessWidget {
                 icon: Icons.bar_chart_rounded,
                 onPressed: () =>
                     Navigator.pop(context, LauncherAction.statistics),
+              ),
+              _action(
+                center: anchor.translate(across * .8, along * .8),
+                size: _shortcutSize,
+                surface: inspectorSurfaceHighest(context),
+                foreground: colors.primary,
+                label: 'Report a bug',
+                icon: Icons.bug_report_outlined,
+                onPressed: () =>
+                    Navigator.pop(context, LauncherAction.reportBug),
               ),
               _action(
                 center: anchor.translate(across, 0),

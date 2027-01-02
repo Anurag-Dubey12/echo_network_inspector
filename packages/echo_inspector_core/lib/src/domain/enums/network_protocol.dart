@@ -8,6 +8,7 @@ enum NetworkProtocol {
   grpc('gRPC'),
   grpcWeb('gRPC-Web'),
   mqtt('MQTT'),
+  firestore('Firestore'),
   webhook('Webhook'),
   tcp('TCP'),
   udp('UDP'),

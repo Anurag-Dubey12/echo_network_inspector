@@ -1,7 +1,10 @@
 import 'package:echo_inspector_core/echo_inspector_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../infrastructure/capture_file.dart';
+import '../../infrastructure/capture_share.dart';
+import '../dialogs/socket_message_dialog.dart';
 import '../inspector_theme.dart';
 import '../widgets/entry_details/entry_details_heading.dart';
 import 'breakpoint_editor_page.dart';
@@ -68,7 +71,9 @@ class _SimulationPageState extends State<SimulationPage> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: Listenable.merge([_mocks, _breakpoints]),
+        listenable: Listenable.merge(
+          [_mocks, _breakpoints, widget.inspector.sockets],
+        ),
         builder: (context, _) => Scaffold(
           appBar: AppBar(
             title: const Text('Simulate'),
@@ -89,12 +94,13 @@ class _SimulationPageState extends State<SimulationPage> {
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
                   children: [
                     const Text(
-                      'Applies to this app’s Dio and package:http calls until it restarts.',
+                      'Applies to Dio and package:http calls, and to every Dart call with automatic capture.',
                     ),
                     ..._network(),
                     ..._server(context),
                     ..._breakpointRules(context),
                     ..._mockRules(context),
+                    ..._sockets(context),
                   ],
                 ),
               ),
@@ -245,15 +251,105 @@ class _SimulationPageState extends State<SimulationPage> {
           const Text(
             'No mocks yet. Add one here, or open a captured call and choose Mock this call.',
           ),
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: TextButton.icon(
-            onPressed: () => openMockEditor(context, _mocks),
-            icon: const Icon(Icons.add, size: 18),
-            label: const Text('Add mock'),
-          ),
+        Wrap(
+          children: [
+            TextButton.icon(
+              onPressed: () => openMockEditor(context, _mocks),
+              icon: const Icon(Icons.add, size: 18),
+              label: const Text('Add mock'),
+            ),
+            TextButton.icon(
+              onPressed: _opening ? null : () => _importMocks(context),
+              icon: const Icon(Icons.folder_open_outlined, size: 18),
+              label: const Text('Import mocks'),
+            ),
+            if (_mocks.rules.isNotEmpty)
+              TextButton.icon(
+                onPressed: () => _shareMocks(context),
+                icon: const Icon(Icons.ios_share_rounded, size: 18),
+                label: const Text('Share mocks'),
+              ),
+          ],
         ),
       ];
+
+  List<Widget> _sockets(BuildContext context) {
+    final sockets = widget.inspector.sockets;
+    return [
+      const EntryDetailsHeading('WebSocket messages'),
+      if (sockets.connections.isEmpty)
+        const Text(
+          'Open WebSocket connections appear here, so you can send the app a message of your own.',
+        ),
+      for (final connection in sockets.connections)
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.cable),
+          title: Text(connection.url),
+          subtitle: const Text('Send a message to the app'),
+          onTap: () => showSocketMessageDialog(context, sockets, connection),
+        ),
+    ];
+  }
+
+  Future<void> _shareMocks(BuildContext context) async {
+    // Mock bodies can hold real values copied from a live call.
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Share mocks?'),
+        content: const Text(
+          'Mock responses are shared exactly as written. Check them for tokens and personal data first.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Share'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    final box = context.findRenderObject();
+    try {
+      await shareEchoCapture(
+        encodeEchoMocks(_mocks.rules),
+        fileName: 'echo-mocks.json',
+        mimeType: 'application/json',
+        asFile: true,
+        origin: box is RenderBox && box.hasSize
+            ? box.localToGlobal(Offset.zero) & box.size
+            : null,
+      );
+    } on PlatformException {
+      if (context.mounted) _notify(context, 'Could not share the mocks');
+    } on MissingPluginException {
+      if (context.mounted) {
+        _notify(context, 'Sharing files is not available on this platform');
+      }
+    }
+  }
+
+  Future<void> _importMocks(BuildContext context) =>
+      _pickFile(context, () async {
+        final mocks = await pickEchoMocks();
+        if (mocks == null || !context.mounted) return;
+        final count = _mocks.import(mocks);
+        _notify(
+          context,
+          count == 0
+              ? 'These mocks are already in the list'
+              : '$count ${count == 1 ? 'mock' : 'mocks'} added',
+        );
+      });
+
+  void _notify(BuildContext context, String message) =>
+      ScaffoldMessenger.maybeOf(context)
+          ?.showSnackBar(SnackBar(content: Text(message)));
 
   String _summary(EchoMock rule) => [
         switch (rule.outcome) {
@@ -264,25 +360,30 @@ class _SimulationPageState extends State<SimulationPage> {
         if (rule.delay > Duration.zero) 'after ${rule.delay.inMilliseconds} ms',
       ].join(' ');
 
-  Future<void> _openCapture(BuildContext context) async {
+  Future<void> _openCapture(BuildContext context) =>
+      _pickFile(context, () async {
+        final capture = await pickEchoCapture();
+        if (capture != null && context.mounted) {
+          serveCapture(context, widget.inspector, capture.events, capture.name);
+        }
+      });
+
+  Future<void> _pickFile(
+    BuildContext context,
+    Future<void> Function() open,
+  ) async {
     setState(() => _opening = true);
     String? problem;
     try {
-      final capture = await pickEchoCapture();
-      if (capture != null && context.mounted) {
-        serveCapture(context, widget.inspector, capture.events, capture.name);
-      }
+      await open();
     } on FormatException catch (error) {
       problem = error.message;
     } on Exception {
-      problem = 'Could not read the selected capture file.';
+      problem = 'Could not read the selected file.';
     } finally {
       if (mounted) setState(() => _opening = false);
     }
-    if (problem != null && context.mounted) {
-      ScaffoldMessenger.maybeOf(context)
-          ?.showSnackBar(SnackBar(content: Text(problem)));
-    }
+    if (problem != null && context.mounted) _notify(context, problem);
   }
 }
 

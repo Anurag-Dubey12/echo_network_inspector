@@ -4,7 +4,6 @@ import 'package:echo_inspector_core/echo_inspector_core.dart';
 import '../infrastructure/capture_file.dart';
 import 'dialogs/clear_traffic_dialog.dart';
 import 'dialogs/flow_picker_dialog.dart';
-import 'dialogs/search_help_dialog.dart';
 import 'enums/inspector_panel.dart';
 import 'enums/timeline_selection.dart';
 import 'inspector_theme.dart';
@@ -13,16 +12,22 @@ import 'models/flow_run.dart';
 import 'models/inspection_entry.dart';
 import 'models/remote_capture.dart';
 import 'models/unseen_failures.dart';
+import 'pages/bug_report_page.dart';
 import 'pages/compare_calls_page.dart';
 import 'pages/compare_flows_page.dart';
 import 'pages/entry_details_page.dart';
 import 'pages/paused_call_page.dart';
 import 'pages/simulation_page.dart';
 import 'widgets/entry_tile.dart';
+import 'widgets/capture_problems.dart';
 import 'widgets/capture_statistics.dart';
+import 'widgets/capture_summary.dart';
 import 'widgets/capture_waterfall.dart';
+import 'widgets/login_flows.dart';
 import 'widgets/quick_filters.dart';
 import 'widgets/share_capture_button.dart';
+import 'widgets/simulate_button.dart';
+import 'widgets/traffic_search_field.dart';
 
 /// Shares the inspection UI between a live recorder and a read-only snapshot.
 class InspectorWorkspace extends StatefulWidget {
@@ -31,6 +36,7 @@ class InspectorWorkspace extends StatefulWidget {
     super.key,
     this.selectedPanel,
     this.initialFlow,
+    this.initialEvent,
   })  : inspector = live,
         snapshot = null,
         fileName = null,
@@ -45,6 +51,7 @@ class InspectorWorkspace extends StatefulWidget {
         fileName = null,
         selectedPanel = null,
         initialFlow = null,
+        initialEvent = null,
         liveComparisonSource = null;
 
   const InspectorWorkspace.snapshot(
@@ -57,6 +64,7 @@ class InspectorWorkspace extends StatefulWidget {
         snapshot = events,
         fileName = name,
         remote = null,
+        initialEvent = null,
         selectedPanel = null;
 
   final EchoNetworkInspector? inspector;
@@ -65,6 +73,9 @@ class InspectorWorkspace extends StatefulWidget {
   final String? fileName;
   final ValueNotifier<InspectorPanel>? selectedPanel;
   final NetworkTrace? initialFlow;
+
+  /// An entry to open on top of the timeline right away.
+  final NetworkEvent? initialEvent;
   final EchoNetworkInspector? liveComparisonSource;
 
   @override
@@ -111,6 +122,17 @@ class _InspectorWorkspaceState extends State<InspectorWorkspace>
       UnseenFailures.of(live).markSeen(live);
     }
     widget.selectedPanel?.addListener(_selectPanel);
+    if (widget.initialEvent case final event?) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _openEvent(event));
+    }
+  }
+
+  void _openEvent(NetworkEvent event) {
+    if (!mounted) return;
+    final entry = _entriesFor(_events)
+        .where((entry) => entry.event.id == event.id)
+        .lastOrNull;
+    if (entry != null) _open(entry, null);
   }
 
   @override
@@ -168,6 +190,9 @@ class _InspectorWorkspaceState extends State<InspectorWorkspace>
                 flow == null ? 'Share JSON file' : 'Share this flow (.json)',
             onOpenCapture:
                 inspector == null || _openingCapture ? null : _openCapture,
+            onReportBug: inspector == null
+                ? null
+                : () => openBugReport(Navigator.of(context), inspector),
             events: () => flow == null
                 ? _events
                 : _events.where((event) => event.trace?.id == flow.id).toList(),
@@ -198,23 +223,7 @@ class _InspectorWorkspaceState extends State<InspectorWorkspace>
               icon: const Icon(Icons.delete_outline),
             ),
           if (inspector != null) ...[
-            ListenableBuilder(
-              listenable:
-                  Listenable.merge([inspector.mocks, inspector.breakpoints]),
-              builder: (context, _) {
-                final active = activeSimulations(inspector);
-                return IconButton(
-                  tooltip:
-                      active == 0 ? 'Simulate' : 'Simulate ($active active)',
-                  onPressed: () => openSimulation(context, inspector),
-                  icon: Badge(
-                    isLabelVisible: active > 0,
-                    label: Text('$active'),
-                    child: const Icon(Icons.theater_comedy_outlined),
-                  ),
-                );
-              },
-            ),
+            SimulateButton(inspector: inspector),
             IconButton(
               tooltip: 'Clear traffic',
               onPressed: () => _confirmClear(context, inspector),
@@ -257,12 +266,6 @@ class _InspectorWorkspaceState extends State<InspectorWorkspace>
                           _matchesQuery(row),
                     )
                     .toList();
-                final failures = all.where((row) => row.failed).length;
-                final logs = all.where((row) => row.isLog).length;
-                final traffic = all.length - logs;
-                final pending = all.where((row) => row.pending).length;
-                final dropped =
-                    inspector?.droppedEntries ?? remote?.dropped ?? 0;
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -291,56 +294,26 @@ class _InspectorWorkspaceState extends State<InspectorWorkspace>
                           style: theme.textTheme.titleSmall,
                         ),
                       ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 7, 16, 9),
-                      child: Text(
-                        '$traffic ${traffic == 1 ? 'entry' : 'entries'}   ·   $pending ${widget.snapshot != null ? 'pending at capture' : 'in flight'}   ·   $failures ${failures == 1 ? 'error' : 'errors'}'
-                        '${logs == 0 ? '' : '   ·   $logs ${logs == 1 ? 'log' : 'logs'}'}'
-                        '${dropped == 0 ? '' : '   ·   $dropped dropped'}',
-                        style: theme.textTheme.labelLarge?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
+                    CaptureSummary(
+                      entries: all,
+                      dropped:
+                          inspector?.droppedEntries ?? remote?.dropped ?? 0,
+                      imported: widget.snapshot != null,
                     ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 9),
-                      child: TextField(
-                        controller: _search,
-                        decoration: InputDecoration(
-                          filled: true,
-                          fillColor: inspectorSurfaceLow(context),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(14),
-                            borderSide: BorderSide.none,
-                          ),
-                          prefixIcon: const Icon(Icons.search, size: 20),
-                          hintText: 'Search traffic',
-                          suffixIcon: IconButton(
-                            tooltip: _search.text.isEmpty
-                                ? 'Search syntax'
-                                : 'Clear search',
-                            onPressed: _search.text.isEmpty
-                                ? () => showSearchHelpDialog(context)
-                                : _resetSearch,
-                            icon: Icon(
-                              _search.text.isEmpty
-                                  ? Icons.help_outline
-                                  : Icons.close,
-                            ),
-                          ),
-                        ),
-                        onChanged: (value) => setState(
-                          () => _matchesQuery = compileActivityQuery(value),
-                        ),
-                      ),
+                    TrafficSearchField(
+                      controller: _search,
+                      onChanged: _applyQuery,
+                      onClear: _resetSearch,
                     ),
                     // Statistics needs the height, and the query stays visible.
                     if (_panel != InspectorPanel.statistics)
                       QuickFilters(
                         search: _search,
-                        onChanged: (value) => setState(
-                          () => _matchesQuery = compileActivityQuery(value),
-                        ),
+                        screens: {
+                          for (final entry in all)
+                            if (entry.screen case final screen?) screen,
+                        },
+                        onChanged: _applyQuery,
                       ),
                     if (flow != null)
                       _scopeBanner(
@@ -364,6 +337,8 @@ class _InspectorWorkspaceState extends State<InspectorWorkspace>
                       tabAlignment: TabAlignment.start,
                       tabs: const [
                         Tab(text: 'Traffic'),
+                        Tab(text: 'Problems'),
+                        Tab(text: 'Login'),
                         Tab(text: 'Waterfall'),
                         Tab(text: 'Statistics'),
                       ],
@@ -524,14 +499,19 @@ class _InspectorWorkspaceState extends State<InspectorWorkspace>
                 entry: entry, onTap: () => _open(entry, comparison));
           },
         ),
+      InspectorPanel.problems => CaptureProblems(
+          entries: entries,
+          onOpen: (entry) => _open(entry, comparison),
+        ),
+      InspectorPanel.login => LoginFlows(
+          entries: entries,
+          onOpen: (entry) => _open(entry, comparison),
+        ),
       InspectorPanel.waterfall => CaptureWaterfall(
           entries: entries,
           onTap: (entry) => _open(entry, comparison),
         ),
-      InspectorPanel.statistics => CaptureStatistics(
-          entries: entries,
-          onOpen: (entry) => _open(entry, comparison),
-        ),
+      InspectorPanel.statistics => CaptureStatistics(entries: entries),
     };
   }
 
@@ -557,8 +537,8 @@ class _InspectorWorkspaceState extends State<InspectorWorkspace>
           child: ListenableBuilder(
             listenable: Listenable.merge([widget.inspector, widget.remote]),
             builder: (context, _) {
-              if (current.isHttp && widget.snapshot == null) {
-                current = refreshHttpDetails(current, sessionEvents());
+              if (widget.snapshot == null) {
+                current = refreshDetails(current, sessionEvents());
               }
               return EntryDetailsPage(
                 entry: current,
@@ -585,8 +565,11 @@ class _InspectorWorkspaceState extends State<InspectorWorkspace>
     });
   }
 
+  void _applyQuery(String value) =>
+      setState(() => _matchesQuery = compileActivityQuery(value));
+
   void _resetSearch() {
     _search.clear();
-    setState(() => _matchesQuery = compileActivityQuery(''));
+    _applyQuery('');
   }
 }

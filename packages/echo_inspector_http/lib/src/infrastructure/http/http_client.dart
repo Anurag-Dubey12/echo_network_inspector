@@ -118,6 +118,8 @@ class InspectorHttpClient extends http.BaseClient {
       );
     }
 
+    // Automatic capture sees the same call below and must not repeat it.
+    final claim = httpCallClaims(inspector).add(request.method, request.url);
     http.StreamedResponse response;
     try {
       response = mock == null
@@ -136,6 +138,8 @@ class InspectorHttpClient extends http.BaseClient {
     } catch (error) {
       recordResult(null, error: error);
       rethrow;
+    } finally {
+      claim.release();
     }
 
     responseContentType = _contentType(response.headers);

@@ -9,16 +9,27 @@ Color entryAccent(BuildContext context, InspectionEntry entry) {
   final colors = Theme.of(context).colorScheme;
   if (entry.failed) return inspectorFailure(context);
   if (entry.pending ||
-      entry.isLog && entry.event.label == EchoLogLevel.warning.label) {
+      entry.isLog && entry.event.label == EchoLogLevel.warning.label ||
+      entry.event.isWebConsole && entry.event.label == 'warn') {
     return colors.tertiary;
   }
   if (entry.cancelled) return colors.onSurfaceVariant;
   if (entry.partial) return colors.tertiary;
   if (entry.graphQlOutcomeUnavailable) return colors.onSurfaceVariant;
+  if (entry.isLog && entry.event.details != null) {
+    return tagColor(context, entry.event.details!);
+  }
   final statusGroup = (entry.event.statusCode ?? 0) ~/ 100;
   if (statusGroup == 2) return inspectorSuccess(context);
   if (statusGroup == 3) return colors.secondary;
   return colors.primary;
+}
+
+/// A stable color for each log tag, so related logs stand out together.
+Color tagColor(BuildContext context, String tag) {
+  final hue = tag.codeUnits.fold(7, (hash, unit) => (hash * 31 + unit) % 360);
+  final dark = Theme.of(context).brightness == Brightness.dark;
+  return HSLColor.fromAHSL(1, hue.toDouble(), 0.6, dark ? 0.75 : 0.3).toColor();
 }
 
 String sourceLabel(NetworkSource source) => switch (source) {
@@ -86,6 +97,15 @@ class EntryTile extends StatelessWidget {
                             )),
                         const SizedBox(width: 6),
                       ],
+                      if (entry.pinned) ...[
+                        Icon(
+                          Icons.push_pin,
+                          size: 13,
+                          color: colors.primary,
+                          semanticLabel: 'Pinned',
+                        ),
+                        const SizedBox(width: 5),
+                      ],
                       Expanded(
                         child: Text(
                           title,
@@ -93,7 +113,8 @@ class EntryTile extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.titleSmall?.copyWith(
                             fontWeight: FontWeight.w700,
-                            color: entry.isHttp || entry.isLog ? accent : null,
+                            color:
+                                entry.isHttp || entry.isConsole ? accent : null,
                           ),
                         ),
                       ),
@@ -124,6 +145,16 @@ class EntryTile extends StatelessWidget {
                         ),
                       ],
                     ),
+                  if (entry.note case final note? when note.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        note,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ),
                   if (event.phase == NetworkPhase.console &&
                       (event.payload ?? event.details) != null)
                     Padding(
@@ -151,6 +182,8 @@ class EntryTile extends StatelessWidget {
                           ].join(' · '),
                           style: secondary,
                         ),
+                      if (entry.isolate case final isolate?)
+                        Text('Isolate: $isolate', style: secondary),
                       if (entry.trace case final flow?)
                         Text(
                           'Flow: ${flow.label}',
@@ -188,7 +221,7 @@ class EntryTile extends StatelessWidget {
                 ],
               ),
             ),
-            if (entry.isHttp || entry.failed && !entry.isLog) ...[
+            if (entry.isHttp || entry.failed && !entry.isConsole) ...[
               const SizedBox(width: 12),
               Text(
                 statusLabel(entry),

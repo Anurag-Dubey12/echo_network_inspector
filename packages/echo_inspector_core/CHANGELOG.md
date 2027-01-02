@@ -1,3 +1,19 @@
+## 0.3.2
+
+- Add `auto_capture.dart` to record dart:io HTTP calls that no adapter records.
+- Add `EchoMocks.attachStore`, `import`, and the `encodeEchoMocks` and `decodeEchoMocks` codec.
+- Add `encodeEchoFlowTest` to write a Flutter test from a capture.
+- Add `inspector.track` for any SDK call, and `inspector.sockets` for simulated WebSocket messages.
+- Store the current screen with each call, and add a Firestore protocol.
+- Apply mocks, presets, capture servers, and breakpoints to calls recorded by automatic capture.
+- Add `pin`, `unpin`, and `NetworkEvent.note`. `clear` keeps pinned entries.
+- Add `safeMode` and `onFailure` for apps in real use.
+- Add `startNetworkCheck` to verify network use in tests.
+- Add `encodeEchoPostman`.
+- Add `isolates.dart` with `shareEchoWithIsolates` and `echoForIsolate`.
+- Add `EchoCaptureFilter`, `onLog`, and `printToConsole`.
+- Move event building out of `EchoNetworkInspector` into its own class.
+
 ## 0.3.1
 
 - Add `EchoMock` and `inspector.mocks` for the HTTP adapters, and mark mocked events in captures.

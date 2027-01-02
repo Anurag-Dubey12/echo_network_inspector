@@ -1,3 +1,4 @@
+import 'package:echo_inspector_core/adapter_support.dart' show isResourceId;
 import 'package:echo_inspector_core/echo_inspector_core.dart';
 
 import 'inspection_entry.dart';
@@ -15,10 +16,6 @@ final class TrafficInsight {
   final List<InspectionEntry> calls;
 }
 
-final _resourceId = RegExp(
-  r'^(?:\d+|[0-9a-f]{24}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$',
-  caseSensitive: false,
-);
 final _idKey = RegExp(r'(?:^id$|[_-]id$|Id$|ID$)');
 const _window = Duration(seconds: 2);
 
@@ -80,7 +77,7 @@ List<TrafficInsight> findTrafficInsights(List<InspectionEntry> entries) {
     final segments = normalized.pathSegments;
     for (var index = 0; index < segments.length; index++) {
       final id = segments[index];
-      if (!_resourceId.hasMatch(id)) continue;
+      if (!isResourceId(id)) continue;
       final template = [...segments]..[index] = '{id}';
       add(normalized.replace(pathSegments: template), identity: id);
     }
@@ -88,7 +85,7 @@ List<TrafficInsight> findTrafficInsights(List<InspectionEntry> entries) {
       final values = sorted[name]!;
       if (values.length != 1 ||
           !_idKey.hasMatch(name) ||
-          !_resourceId.hasMatch(values.single)) {
+          !isResourceId(values.single)) {
         continue;
       }
       add(

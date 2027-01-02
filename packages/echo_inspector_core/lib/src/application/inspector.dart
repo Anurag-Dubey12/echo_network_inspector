@@ -1,31 +1,34 @@
 import 'dart:async';
-import 'dart:typed_data';
+import 'dart:typed_data' show Uint8List;
 
 import 'package:flutter/foundation.dart'
-    show ChangeNotifier, kDebugMode, kIsWeb;
+    show ChangeNotifier, kDebugMode, protected;
 
+import '../domain/echo_capture_filter.dart';
 import '../domain/echo_history_store.dart';
+import '../domain/echo_log_handler.dart';
 import '../domain/echo_mock.dart';
 import '../domain/echo_replay_request.dart';
 import '../domain/enums/echo_log_level.dart';
 import '../domain/enums/echo_pause_stage.dart';
 import '../domain/enums/network_phase.dart';
-import '../domain/enums/network_platform.dart';
 import '../domain/enums/network_protocol.dart';
 import '../domain/enums/network_source.dart';
 import '../domain/network_event.dart';
+import '../domain/network_failure_handler.dart';
 import '../domain/network_trace.dart';
 import '../infrastructure/trace_import.dart';
 import 'app_log_capture.dart';
 import 'background.dart';
+import 'capture_event_factory.dart';
 import 'capture_history_writer.dart';
 import 'capture_sanitizer.dart';
 import 'capture_timeline.dart';
-import 'display_preview.dart';
+import 'console_printer.dart';
 import 'echo_breakpoints.dart';
 import 'echo_mocks.dart';
-import 'graphql_outcome_classifier.dart';
-import 'json_preview.dart';
+import 'echo_sockets.dart';
+import 'ignored_sessions.dart';
 import 'replay_preview.dart';
 import 'restore_capture_event.dart';
 part 'network_recorder.dart';
@@ -37,17 +40,24 @@ part 'network_recorder.dart';
 class EchoNetworkInspector extends ChangeNotifier {
   EchoNetworkInspector({
     this.enabled = kDebugMode,
-    this.showOverlayBubble = true,
-    this.showSensitiveValues = true,
+    bool showOverlayBubble = true,
+    bool showSensitiveValues = true,
     this.maxEvents = 500,
     this.maxPayloadBytes = 0,
     this.maxRetainedBytes = 64 * 1024 * 1024,
-    this.capturePayloads = true,
+    bool capturePayloads = true,
+    this.safeMode = false,
+    this.onFailure,
+    this.onLog,
+    this.filter,
+    this.printToConsole = false,
     this.capturePlainText = false,
     this.replayHandler,
     this.allowReplayMutations = false,
     Set<String> sensitiveKeys = const {},
-  }) {
+  })  : showOverlayBubble = showOverlayBubble && !safeMode,
+        showSensitiveValues = showSensitiveValues && !safeMode,
+        capturePayloads = capturePayloads && !safeMode {
     if (maxEvents < 1) throw ArgumentError.value(maxEvents, 'maxEvents');
     if (maxPayloadBytes < 0) {
       throw ArgumentError.value(maxPayloadBytes, 'maxPayloadBytes');
@@ -56,19 +66,14 @@ class EchoNetworkInspector extends ChangeNotifier {
       throw ArgumentError.value(maxRetainedBytes, 'maxRetainedBytes');
     }
     _timeline = CaptureTimeline(maxEvents, maxRetainedBytes);
-    _sanitizer = CaptureSanitizer(
+    _captures = CaptureEventFactory(
       maxPayloadBytes: maxPayloadBytes,
+      capturePayloads: this.capturePayloads,
       capturePlainText: capturePlainText,
       sensitiveKeys: sensitiveKeys,
+      keepRealValues: this.showSensitiveValues && enabled,
+      metadataOnly: safeMode,
     );
-    _displaySanitizer = showSensitiveValues && enabled
-        ? CaptureSanitizer(
-            maxPayloadBytes: maxPayloadBytes,
-            capturePlainText: capturePlainText,
-            sensitiveKeys: sensitiveKeys,
-            redactSensitiveValues: false,
-          )
-        : null;
   }
 
   final bool enabled;
@@ -99,6 +104,34 @@ class EchoNetworkInspector extends ChangeNotifier {
   final bool capturePayloads;
   final bool capturePlainText;
 
+  /// Keeps only failed calls, without anything that can identify a person.
+  ///
+  /// Meant for a released app together with `enabled: true` and [onFailure].
+  /// Headers, bodies, queries, logs, and record IDs in paths are never stored,
+  /// the floating counter is hidden, and mocks and breakpoints do nothing. A
+  /// stream that breaks after it started is not reported.
+  final bool safeMode;
+
+  /// Runs after each failed call, for example to add it to a crash report.
+  ///
+  /// The event is redacted in the same way as [events]. ECHO itself sends
+  /// nothing anywhere.
+  final NetworkFailureHandler? onFailure;
+
+  /// Runs after each app log, for example to add it to a crash report.
+  ///
+  /// The text is in [NetworkEvent.payload], masked as in [events]. Logs that
+  /// the handler itself writes are left out. Safe mode records no logs.
+  final EchoLogHandler? onLog;
+
+  /// Calls and logs to leave out of the capture.
+  final EchoCaptureFilter? filter;
+
+  /// Also prints each finished call and each [log] to the computer's console.
+  ///
+  /// Logs from [captureAppLogs] are already there, so they are not repeated.
+  final bool printToConsole;
+
   /// Optional app transport. Replay uses the redacted capture.
   final EchoReplayHandler? replayHandler;
   final bool allowReplayMutations;
@@ -106,14 +139,15 @@ class EchoNetworkInspector extends ChangeNotifier {
   CaptureHistoryWriter? _history;
   bool _openingHistory = false;
   late final CaptureTimeline _timeline;
-  late final CaptureSanitizer _sanitizer;
-  late final CaptureSanitizer? _displaySanitizer;
-  var _displayPreviews = Expando<DisplayPreview>();
-  var _images = Expando<Uint8List>();
+  late final CaptureEventFactory _captures;
+  CaptureSanitizer get _sanitizer => _captures.sanitizer;
   final Object _traceKey = Object();
   int _sequence = 0;
   bool _disposed = false;
   bool _notificationScheduled = false;
+  bool _handlingLog = false;
+
+  late final _ignored = IgnoredSessions(filter);
 
   bool get isCapturing => enabled && !_disposed;
 
@@ -124,13 +158,23 @@ class EchoNetworkInspector extends ChangeNotifier {
   ///
   /// Call once per request, because a capture server advances on each call.
   EchoMock? mockFor(String method, Uri uri, {String? operation}) =>
-      isCapturing ? mocks.resolve(method, uri, operation: operation) : null;
+      isCapturing && !safeMode
+          ? mocks.resolve(method, uri, operation: operation)
+          : null;
+
+  /// Whether a mock or breakpoint could change this call.
+  bool canSimulate(String method, Uri uri) =>
+      isCapturing &&
+      !safeMode &&
+      (mocks.mayApply(method, uri) ||
+          EchoPauseStage.values
+              .any((stage) => breakpoints.matches(stage, method, uri)));
 
   /// Breakpoints that hold calls for editing.
   final EchoBreakpoints breakpoints = EchoBreakpoints();
 
   bool shouldPause(EchoPauseStage stage, String method, Uri uri) =>
-      isCapturing && breakpoints.matches(stage, method, uri);
+      isCapturing && !safeMode && breakpoints.matches(stage, method, uri);
 
   /// Holds a call for an HTTP adapter and returns the user's decision.
   ///
@@ -162,11 +206,17 @@ class EchoNetworkInspector extends ChangeNotifier {
     );
   }
 
+  /// Open WebSockets that can receive simulated messages.
+  final EchoSockets sockets = EchoSockets();
+
+  /// The screen to store with new traffic. Null when it is not known.
+  String? get currentScreen => null;
+
   /// A snapshot of the capture history, ordered from oldest to newest.
   List<NetworkEvent> get events => _timeline.events;
 
   /// An image body kept for live viewing only. It never enters exports.
-  Uint8List? imageForDisplay(NetworkEvent event) => _images[event];
+  Uint8List? imageForDisplay(NetworkEvent event) => _captures.imageFor(event);
 
   /// Whether [event] came from saved history instead of this session.
   bool isRestored(NetworkEvent event) => event.id <= _restoredThrough;
@@ -186,43 +236,46 @@ class EchoNetworkInspector extends ChangeNotifier {
     String? tag,
     Object? error,
     StackTrace? stackTrace,
+  }) =>
+      _log(
+        message,
+        level: level,
+        tag: tag,
+        error: error,
+        stackTrace: stackTrace,
+        print: printToConsole,
+      );
+
+  void _log(
+    String message, {
+    required EchoLogLevel level,
+    String? tag,
+    Object? error,
+    StackTrace? stackTrace,
+    bool print = false,
   }) {
-    if (!isCapturing) return;
+    if (!isCapturing ||
+        safeMode ||
+        _handlingLog ||
+        (filter?.ignoresLog(level, message, tag) ?? false)) {
+      return;
+    }
     final session = beginCaptureSession();
-    final text = [
-      message,
-      if (error != null) 'Error: $error',
-      if (stackTrace != null) '$stackTrace'.trimRight(),
-    ].join('\n');
-    var incomplete = !capturePayloads;
-    final preview = capturePayloads
-        ? _sanitizer.logText(text, onIncomplete: () => incomplete = true)
-        : null;
-    final trace = session.trace;
-    final event = NetworkEvent(
+    final (event, size) = _captures.log(
       id: ++_sequence,
       session: session.id,
-      time: DateTime.now(),
-      source: NetworkSource.protocol,
-      platform: kIsWeb ? NetworkPlatform.web : null,
-      protocol: NetworkProtocol.custom,
-      phase: NetworkPhase.console,
-      label: level.label,
-      client: NetworkEvent.appLogClient,
-      trace: trace == null
-          ? null
-          : NetworkTrace(trace.id, _sanitizer.label(trace.label)),
-      details: tag == null ? null : _sanitizer.details(tag),
-      payload: preview,
-      payloadIncomplete: incomplete,
+      trace: session.trace,
+      level: level,
+      tag: tag,
+      screen: currentScreen,
+      text: [
+        message,
+        if (error != null) 'Error: $error',
+        if (stackTrace != null) '$stackTrace'.trimRight(),
+      ].join('\n'),
     );
-    final display = preview?.contains(CaptureSanitizer.redactedValue) == true
-        ? _displaySanitizer?.logText(text, onIncomplete: () {})
-        : null;
-    if (display != null) {
-      _displayPreviews[event] = DisplayPreview(payload: display);
-    }
-    _append(event, (preview?.length ?? 0) + (display?.length ?? 0));
+    _append(event, size);
+    if (print) printConsoleEvent(event);
   }
 
   /// Logs debugPrint output, Flutter errors, and uncaught errors automatically.
@@ -238,7 +291,7 @@ class EchoNetworkInspector extends ChangeNotifier {
   void Function()? _stopLogs;
 
   void Function() _startLogs() {
-    final stop = startAppLogCapture(this);
+    final stop = startAppLogCapture(_log);
     return () {
       stop();
       _stopLogs = null;
@@ -246,18 +299,92 @@ class EchoNetworkInspector extends ChangeNotifier {
   }
 
   void _append(NetworkEvent event, int size) {
+    if (event.isFailure && !event.isAppLog) {
+      if (onFailure case final handler?) {
+        // An error in the handler must not reach the app's own call.
+        scheduleMicrotask(() => handler(event));
+      }
+    } else if (safeMode && event.phase != NetworkPhase.request) {
+      if (event.isHttpExchange) _timeline.discard(event.session);
+      return;
+    }
     _timeline.add(event, size: size);
+    if (event.isAppLog && onLog != null) {
+      scheduleMicrotask(() => _report(event));
+    }
+    onRecorded(event);
+    _history?.schedule(() => events);
+    _scheduleNotification();
+  }
+
+  void _report(NetworkEvent log) {
+    // A handler that prints would otherwise record its own output forever.
+    _handlingLog = true;
+    try {
+      onLog?.call(log);
+    } finally {
+      _handlingLog = false;
+    }
+  }
+
+  bool _ignores(int session, Uri? uri) =>
+      _ignored.contains(session, uri, listed: _timeline.hasRequest(session));
+
+  /// Runs for each stored event. Subclasses can forward it elsewhere.
+  @protected
+  void onRecorded(NetworkEvent event) {}
+
+  /// Adds an event that an inspector in another isolate already redacted.
+  void recordFromIsolate(
+    NetworkEvent event, {
+    required String name,
+    required int session,
+    NetworkTrace? trace,
+  }) {
+    if (!isCapturing ||
+        event.isHttpExchange &&
+            event.phase != NetworkPhase.request &&
+            !_timeline.hasRequest(session) ||
+        _ignores(session, Uri.tryParse(event.url ?? ''))) {
+      return;
+    }
+    final safe = restoreCaptureEvent(
+      event,
+      _sanitizer,
+      capturePayloads: capturePayloads,
+      id: ++_sequence,
+      session: session,
+      trace: trace,
+      isolate: _sanitizer.label(name),
+    );
+    _append(safe, safe.payload?.length ?? 0);
+  }
+
+  /// Keeps an entry when older ones are dropped and when traffic is cleared.
+  ///
+  /// The [note] is saved and shared with the capture as written. Pin the entry
+  /// again to change it.
+  void pin(NetworkEvent event, {String note = ''}) =>
+      _setNote(event, note.trim());
+
+  void unpin(NetworkEvent event) => _setNote(event, null);
+
+  void _setNote(NetworkEvent event, String? note) {
+    final start = _timeline.rowStart(event);
+    if (!isCapturing || start == null || start.note == note) return;
+    final copy = start.withNote(note);
+    _captures.movePreviews(start, copy);
+    _timeline.replace(start, copy);
     _history?.schedule(() => events);
     _scheduleNotification();
   }
 
   /// Header values for a live detail page. Use [events] for exports.
   Map<String, String> headersForDisplay(NetworkEvent event) =>
-      _displayPreviews[event]?.headers ?? event.headers;
+      _captures.headersFor(event);
 
   /// Body preview for a live detail page. Use [events] for exports.
-  String? payloadForDisplay(NetworkEvent event) =>
-      _displayPreviews[event]?.payloadFor(event) ?? event.payload;
+  String? payloadForDisplay(NetworkEvent event) => _captures.payloadFor(event);
 
   /// Rows evicted since capture started or traffic was last cleared.
   int get droppedEntries => _timeline.droppedEntries;
@@ -380,12 +507,14 @@ class EchoNetworkInspector extends ChangeNotifier {
   /// Use labels and details for diagnostic metadata. Pass sensitive fields as
   /// keyed headers, query parameters, or structured payloads for redaction.
   /// Adapters can set [requiresRetainedRequest] for updates to a recorded
-  /// exchange so it cannot reappear after eviction or clearing.
+  /// exchange so it cannot reappear after eviction or clearing. [time] defaults
+  /// to now.
   void record({
     required int session,
     required NetworkSource source,
     required NetworkPhase phase,
     required String label,
+    DateTime? time,
     NetworkProtocol? protocol,
     NetworkTrace? trace,
     Uri? uri,
@@ -404,119 +533,57 @@ class EchoNetworkInspector extends ChangeNotifier {
     bool mocked = false,
   }) {
     if (!isCapturing ||
-        requiresRetainedRequest && !_timeline.hasRequest(session)) {
+        requiresRetainedRequest && !_timeline.hasRequest(session) ||
+        _ignores(session, uri)) {
       return;
     }
 
-    final eventProtocol = protocol ??
-        switch (source) {
-          NetworkSource.http => NetworkProtocol.http,
-          NetworkSource.webSocket => NetworkProtocol.webSocket,
-          NetworkSource.webView => NetworkProtocol.webView,
-          NetworkSource.protocol => NetworkProtocol.custom,
-        };
-
-    final activeTrace = trace ?? _timeline.traceFor(session);
-    final traceLabel =
-        activeTrace == null ? null : _sanitizer.label(activeTrace.label);
-    var payloadIncomplete = !capturePayloads && payload != null;
-    final hidden = _displaySanitizer == null ? null : <HiddenJson>[];
-    final preview = capturePayloads
-        ? _sanitizer.payload(
-            payload,
-            contentType,
-            onIncomplete: () => payloadIncomplete = true,
-            hidden: hidden,
-          )
-        : null;
-    final event = NetworkEvent(
+    final (event, size) = _captures.traffic(
       id: ++_sequence,
       session: session,
-      time: DateTime.now(),
       source: source,
-      platform: kIsWeb ? NetworkPlatform.web : null,
-      protocol: eventProtocol,
-      trace: activeTrace == null || traceLabel == activeTrace.label
-          ? activeTrace
-          : NetworkTrace(activeTrace.id, traceLabel!),
       phase: phase,
-      label: _sanitizer.label(label),
-      socketEventName: eventProtocol == NetworkProtocol.webSocket &&
-              (phase == NetworkPhase.sent || phase == NetworkPhase.received)
-          ? _sanitizer.socketEventName(socketEventFields ?? payload)
-          : null,
-      url: uri == null ? null : _sanitizer.url(uri),
+      time: time,
+      label: label,
+      protocol: protocol,
+      trace: trace ?? _timeline.traceFor(session),
+      uri: uri,
       statusCode: statusCode,
-      graphQlOutcome: protocol == NetworkProtocol.graphQl &&
-              (phase == NetworkPhase.response || phase == NetworkPhase.error)
-          ? classifyGraphQlResponse(payload, maxPayloadBytes)
-          : null,
       elapsed: elapsed,
       headersElapsed: headersElapsed,
       streamElapsed: streamElapsed,
-      client: client == null ? null : _sanitizer.label(client),
+      client: client,
       bodyBytes: bodyBytes,
-      headers: _sanitizer.headers(headers),
-      details: details == null ? null : _sanitizer.details(details),
-      payload: preview,
-      payloadIncomplete: payloadIncomplete,
+      headers: headers,
+      details: details,
+      payload: payload,
+      contentType: contentType,
+      socketEventFields: socketEventFields,
       mocked: mocked,
+      // A result can arrive after the user left the screen that asked for it.
+      screen: switch (phase) {
+        NetworkPhase.response ||
+        NetworkPhase.error ||
+        NetworkPhase.cancelled =>
+          null,
+        _ => currentScreen,
+      },
     );
-    var retainedSize = preview?.length ?? 0;
-    if (_displaySanitizer case final display?) {
-      final displayHeaders =
-          event.headers.containsValue(CaptureSanitizer.redactedValue)
-              ? display.headers(headers)
-              : null;
-      final revealed = hidden!.isNotEmpty;
-      final displayPayload = !revealed &&
-              (preview?.contains(CaptureSanitizer.redactedValue) ?? false)
-          ? display.payload(payload, contentType, onIncomplete: () {})
-          : null;
-      if (displayHeaders != null || displayPayload != null || revealed) {
-        // Keep live previews separate so they never enter storage or exports.
-        _displayPreviews[event] = DisplayPreview(
-          headers: displayHeaders,
-          payload: displayPayload,
-          hidden: hidden,
-        );
-        retainedSize += displayPayload?.length ?? 0;
-        for (final item in hidden) {
-          retainedSize += item.value.length;
-        }
-      }
+    _append(event, size);
+    if (printToConsole) {
+      printConsoleEvent(event, start: _timeline.rowStart(event));
     }
-    if (_imageBytes(payload, contentType) case final image?) {
-      _images[event] = image;
-      retainedSize += image.length;
-    }
-    _append(event, retainedSize);
   }
 
-  static const _maxImageBytes = 5 * 1024 * 1024;
-
-  Uint8List? _imageBytes(Object? payload, String? contentType) {
-    if (!capturePayloads ||
-        payload is! Uint8List ||
-        payload.isEmpty ||
-        payload.length > _maxImageBytes ||
-        maxPayloadBytes > 0 && payload.length > maxPayloadBytes) {
-      return null;
-    }
-    final type = contentType?.trimLeft().toLowerCase() ?? '';
-    return type.startsWith('image/') && !type.startsWith('image/svg')
-        ? payload
-        : null;
-  }
-
-  /// Removes all captured entries and their stored session associations.
+  /// Removes captured entries and their stored session associations.
+  ///
+  /// Pinned entries stay. Call [unpin] to let one go.
   void clear() {
     if (_disposed) return;
     _sequence++; // Invalidate a history read that started before this clear.
-    _displayPreviews = Expando();
-    _images = Expando();
-    if (_timeline.clear()) _scheduleNotification();
-    _history?.saveLater(const []);
+    if (!_timeline.hasPins) _captures.clearPreviews();
+    if (_timeline.clear(keepPinned: true)) _scheduleNotification();
+    _history?.saveLater(events);
   }
 
   void _scheduleNotification() {
@@ -534,11 +601,11 @@ class EchoNetworkInspector extends ChangeNotifier {
     _stopLogs?.call();
     _disposed = true;
     _history?.finish(events);
-    _displayPreviews = Expando();
-    _images = Expando();
+    _captures.clearPreviews();
     _timeline.clear();
     mocks.dispose();
     breakpoints.dispose();
+    sockets.dispose();
     super.dispose();
   }
 }

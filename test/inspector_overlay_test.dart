@@ -277,7 +277,8 @@ void main() {
         label: 'Info',
       );
       await tester.pumpAndSettle();
-      expect(count(5), findsOneWidget);
+      // Console lines are listed but are not calls.
+      expect(count(4), findsOneWidget);
 
       final initialPosition = tester.getCenter(launcher);
       await tester.drag(launcher, const Offset(-160, -100));
@@ -303,7 +304,7 @@ void main() {
 
       await tester.pageBack();
       await tester.pumpAndSettle();
-      expect(count(5), findsOneWidget);
+      expect(count(4), findsOneWidget);
 
       inspector.clear();
       await tester.pumpAndSettle();

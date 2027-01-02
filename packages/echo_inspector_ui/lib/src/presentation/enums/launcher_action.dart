@@ -1,1 +1,1 @@
-enum LauncherAction { statistics, clear }
+enum LauncherAction { statistics, reportBug, clear }

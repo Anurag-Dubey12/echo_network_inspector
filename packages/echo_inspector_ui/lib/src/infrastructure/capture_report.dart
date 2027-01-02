@@ -6,14 +6,29 @@ import 'package:package_info_plus_platform_interface/package_info_platform_inter
 
 /// Adds host app metadata to the branded report from captured events.
 Future<String> buildCaptureReport(List<NetworkEvent> events) async {
-  PackageInfoData? app;
+  final app = await _readApp();
+  return runOnEvents(_formatter(app), events);
+}
+
+/// The host app's name and version, when the plugin can read them.
+Future<Map<String, String>> appDetails() async {
+  final app = await _readApp();
+  return {
+    if (app != null) ...{
+      'App': '${app.appName} (${app.packageName})',
+      'Version': '${app.version}+${app.buildNumber}',
+    },
+  };
+}
+
+Future<PackageInfoData?> _readApp() async {
   try {
     // Use the registered plugin without importing its native exports.
-    app = await PackageInfoPlatform.instance.getAll();
+    return await PackageInfoPlatform.instance.getAll();
   } on Exception {
     // Metadata can be unavailable in a host without the plugin.
+    return null;
   }
-  return runOnEvents(_formatter(app), events);
 }
 
 /// Binds plain values only, so the work can move to another isolate.

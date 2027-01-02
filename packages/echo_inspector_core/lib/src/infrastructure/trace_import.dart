@@ -41,7 +41,7 @@ List<NetworkEvent> decodeEchoTrace(String json) {
   final ids = <int>{};
   for (var index = 0; index < events.length; index++) {
     try {
-      final event = _decodeEvent(events[index]);
+      final event = decodeTraceEvent(events[index]);
       if (!ids.add(event.id)) throw const FormatException();
       restored.add(event);
     } on FormatException {
@@ -51,7 +51,8 @@ List<NetworkEvent> decodeEchoTrace(String json) {
   return List.unmodifiable(restored);
 }
 
-NetworkEvent _decodeEvent(Object? value) {
+/// Reads one event written by the exporter.
+NetworkEvent decodeTraceEvent(Object? value) {
   if (value is! Map<String, Object?>) throw const FormatException();
   final time = DateTime.tryParse(_required<String>(value, 'time'));
   if (time == null) throw const FormatException();
@@ -110,6 +111,8 @@ NetworkEvent _decodeEvent(Object? value) {
         ? null
         : Duration(microseconds: streamElapsedUs),
     client: _optional<String>(value, 'client'),
+    screen: _optional<String>(value, 'screen'),
+    isolate: _optional<String>(value, 'isolate'),
     bodyBytes: bodyBytes,
     headers: {
       if (headers != null)
@@ -119,6 +122,7 @@ NetworkEvent _decodeEvent(Object? value) {
     payload: payload,
     payloadIncomplete: _optional<bool>(value, 'payloadIncomplete'),
     mocked: _optional<bool>(value, 'mocked') ?? false,
+    note: _optional<String>(value, 'note'),
   );
 }
 

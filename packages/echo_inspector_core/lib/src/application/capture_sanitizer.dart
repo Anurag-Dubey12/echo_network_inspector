@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import '../domain/resource_id.dart';
 import 'json_preview.dart';
 import 'socket_event_fields.dart';
 import 'xml_preview.dart';
@@ -12,6 +13,7 @@ final class CaptureSanitizer {
     required this.capturePlainText,
     required Set<String> sensitiveKeys,
     bool redactSensitiveValues = true,
+    this.metadataOnly = false,
   })  : _redacts = redactSensitiveValues,
         _sensitiveKeys = {
           if (redactSensitiveValues)
@@ -20,12 +22,16 @@ final class CaptureSanitizer {
         };
 
   final int maxPayloadBytes;
+
+  /// Leaves out headers, queries, and record IDs, for apps in real use.
+  final bool metadataOnly;
   bool get _limited => maxPayloadBytes > 0;
   final bool capturePlainText;
   final Set<String> _sensitiveKeys;
   final bool _redacts;
 
   Map<String, String> headers(Map<String, Object?> values) {
+    if (metadataOnly) return const {};
     return Map.unmodifiable({
       for (final entry in values.entries.take(64))
         _limit(entry.key, 128): _isSensitive(entry.key)
@@ -57,6 +63,33 @@ final class CaptureSanitizer {
   );
   static final _bearer =
       RegExp(r'\bBearer\s+[A-Za-z0-9._~+/=-]{8,}', caseSensitive: false);
+
+  /// Formats console arguments the way a browser prints them, with secrets
+  /// masked in both text and objects.
+  String consoleText(Object? value, {required void Function() onIncomplete}) {
+    if (value is List) {
+      return value
+          .map((item) => item is List
+              ? payload(item, null, onIncomplete: onIncomplete)
+              : consoleText(item, onIncomplete: onIncomplete))
+          .join(' ');
+    }
+    if (value is Map) {
+      return payload(value, null, onIncomplete: onIncomplete) ?? '';
+    }
+    final text = '$value';
+    if (value is String && (text.startsWith('{') || text.startsWith('['))) {
+      try {
+        final decoded = jsonDecode(text);
+        if (decoded is Map || decoded is List) {
+          return payload(decoded, null, onIncomplete: onIncomplete) ?? '';
+        }
+      } on FormatException {
+        // Ordinary text can start with a bracket too.
+      }
+    }
+    return logText(text, onIncomplete: onIncomplete);
+  }
 
   /// Keeps readable log text and masks `key: value` pairs and bearer tokens.
   ///
@@ -132,7 +165,22 @@ final class CaptureSanitizer {
           text.length * 3 > maxPayloadBytes &&
               utf8.encode(text).length > maxPayloadBytes);
 
+  /// Replaces path segments that can identify a person or a record.
+  String path(String value) => value.split('/').map((segment) {
+        final personal = isResourceId(segment) ||
+            segment.contains('@') ||
+            segment.contains('%') ||
+            segment.length > 24;
+        return personal ? '{id}' : segment;
+      }).join('/');
+
   String url(Uri uri) {
+    if (metadataOnly) {
+      final origin = uri.host.isEmpty
+          ? ''
+          : '${uri.scheme}://${uri.host}${uri.hasPort ? ':${uri.port}' : ''}';
+      return _limit('$origin${path(uri.path)}', 2048);
+    }
     try {
       final hasSecret = uri.userInfo.isNotEmpty ||
           uri.hasQuery && uri.queryParametersAll.keys.any(_isSensitive);

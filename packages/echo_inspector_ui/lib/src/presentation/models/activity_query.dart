@@ -67,10 +67,16 @@ bool _matchesTerm(InspectionEntry entry, _QueryTerm term) {
     'duration' => _matchesDuration(entry.duration, value),
     'is' => switch (value) {
         'mocked' => entry.mocked,
-        'log' => entry.isLog,
+        'log' => entry.isConsole,
+        'pinned' => entry.pinned,
         _ => false,
       },
-    'level' => entry.isLog && event.label.toLowerCase().startsWith(value),
+    'level' => entry.isConsole &&
+        (event.label.toLowerCase().startsWith(value) ||
+            // A browser calls this level "warn".
+            event.isWebConsole && value == 'warning' && event.label == 'warn'),
+    'tag' =>
+      entry.isLog && (event.details?.toLowerCase().contains(value) ?? false),
     'method' => entry.isHttp && event.label.toLowerCase() == value,
     'phase' => event.phase.name.toLowerCase() == value,
     'event' => entry.socketEventName?.toLowerCase().contains(value) ?? false,
@@ -82,6 +88,9 @@ bool _matchesTerm(InspectionEntry entry, _QueryTerm term) {
     'source' => value == 'native'
         ? event.isNative
         : event.source.name.toLowerCase() == value,
+    'note' => entry.note?.toLowerCase().contains(value) ?? false,
+    'isolate' => entry.isolate?.toLowerCase().contains(value) ?? false,
+    'screen' => _matchesScreen(entry.screen, value),
     'client' => (entry.sent?.client ?? event.client)?.toLowerCase() == value,
     'platform' => entry.platform?.name == value,
     'protocol' => event.protocol.name.toLowerCase() == value ||
@@ -94,6 +103,9 @@ bool _matchesTerm(InspectionEntry entry, _QueryTerm term) {
           event.statusCode,
           event.protocol.displayName,
           entry.trace?.label,
+          entry.screen,
+          entry.note,
+          entry.isolate,
           event.details,
           event.source.name,
           entry.request?.url,
@@ -101,6 +113,12 @@ bool _matchesTerm(InspectionEntry entry, _QueryTerm term) {
         term.inHeaders(entry, wholeTerm: true) ||
         term.inBody(entry, wholeTerm: true),
   };
+}
+
+/// A root screen named `/` must not match every other route.
+bool _matchesScreen(String? screen, String value) {
+  final name = screen?.toLowerCase();
+  return name == value || value.length > 1 && (name?.contains(value) ?? false);
 }
 
 /// Accepts `>500`, `<500`, or a plain minimum, in milliseconds.

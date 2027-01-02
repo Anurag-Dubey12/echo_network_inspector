@@ -1,3 +1,29 @@
+## 0.8.0
+
+- Record Dart HTTP calls from clients you did not connect, including `Image.network`, with `EchoInspector(captureAllHttp: true)`.
+- Review failing, slow, large, duplicate, and N+1 calls with advice in the new **Problems** tab. It replaces **Repeated traffic** in Statistics.
+- Show the screen that made each call and filter by it. Set `inspector.screenName` for nested routers and tabs.
+- Share a bug report: one HTML file with notes, a screenshot, calls, logs, and device details that ECHO can open again.
+- Keep mocks after a restart with `inspector.mocks.attachStore`, and share or import them as a file.
+- Turn a capture or flow into a Flutter test.
+- Decode JWTs and check their expiry in call details. Tokens stay masked in shared data.
+- Send simulated WebSocket messages to the app.
+- Record any SDK call with `inspector.track`.
+- See much more of a WebView page: plain console text, JavaScript errors with stacks, failed files, event streams, beacons, forms, and page load time.
+- Use mocks, network presets, saved captures, and breakpoints on every call that automatic capture sees.
+- Get an alert in **Problems** when a response field disappears, changes type, or becomes null.
+- Follow expired logins in the new **Login** tab, and find token refresh loops in **Problems**.
+- Fail a test when a screen makes too many, slow, or broken calls with `inspector.startNetworkCheck`.
+- Report failed calls from a live app with `safeMode` and `onFailure`. Headers, bodies, queries, and IDs are never stored.
+- Share calls as a Postman collection.
+- Pin calls and add notes. Pinned calls stay after **Clear traffic**.
+- Show calls from background isolates with `EchoInspector(captureIsolates: true)` and `echoForIsolate`.
+- Get a pop-up after a failed call, an error, or every call with `EchoInspector(alerts: EchoAlerts.failures)`.
+- Log screens with `EchoRouteObserver`, and color logs by tag. Search them with `tag:`.
+- Leave out noisy calls and logs with `EchoCaptureFilter`.
+- Send app logs to a crash reporter with `onLog`, and print calls and logs to the console with `printToConsole`.
+- Add separate `echo_inspector_grpc`, `echo_inspector_mqtt`, `echo_inspector_firestore`, `echo_inspector_bloc`, and `echo_inspector_riverpod` packages.
+
 ## 0.7.0
 
 - Mock Dio and package:http calls with a response, a connection error, or extra delay. Open a captured call and choose **Mock this call**, or add an `EchoMock` in code.

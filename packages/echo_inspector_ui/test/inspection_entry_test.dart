@@ -11,18 +11,19 @@ void main() {
         String? payload, {
         NetworkPhase phase = NetworkPhase.received,
         NetworkProtocol protocol = NetworkProtocol.webSocket,
-      }) => InspectionEntry(
-        NetworkEvent(
-          id: 1,
-          session: 1,
-          time: DateTime.utc(2026),
-          source: NetworkSource.webSocket,
-          protocol: protocol,
-          phase: phase,
-          label: 'WebSocket',
-          payload: payload,
-        ),
-      );
+      }) =>
+          InspectionEntry(
+            NetworkEvent(
+              id: 1,
+              session: 1,
+              time: DateTime.utc(2026),
+              source: NetworkSource.webSocket,
+              protocol: protocol,
+              phase: phase,
+              label: 'WebSocket',
+              payload: payload,
+            ),
+          );
 
       expect(
         socket('{"event":"order.updated","type":"ignored"}').socketEventName,

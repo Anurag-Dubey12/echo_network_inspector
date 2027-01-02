@@ -20,6 +20,7 @@ class ShareCaptureButton extends StatefulWidget {
     required this.label,
     this.jsonFileLabel = 'Share JSON file',
     this.onOpenCapture,
+    this.onReportBug,
   });
 
   final List<NetworkEvent> Function() events;
@@ -27,6 +28,7 @@ class ShareCaptureButton extends StatefulWidget {
   final String label;
   final String jsonFileLabel;
   final Future<void> Function()? onOpenCapture;
+  final Future<void> Function()? onReportBug;
 
   @override
   State<ShareCaptureButton> createState() => _ShareCaptureButtonState();
@@ -55,6 +57,11 @@ class _ShareCaptureButtonState extends State<ShareCaptureButton> {
           ),
         ),
         itemBuilder: (_) => [
+          if (widget.onReportBug != null)
+            const PopupMenuItem(
+              value: CaptureShareAction.bugReport,
+              child: Text('Report a bug (.html)'),
+            ),
           const PopupMenuItem(
             value: CaptureShareAction.report,
             child: Text('Share report'),
@@ -85,6 +92,14 @@ class _ShareCaptureButtonState extends State<ShareCaptureButton> {
             value: CaptureShareAction.harFile,
             child: Text('Share HTTP archive (.har)'),
           ),
+          const PopupMenuItem(
+            value: CaptureShareAction.postmanFile,
+            child: Text('Share Postman collection (.json)'),
+          ),
+          const PopupMenuItem(
+            value: CaptureShareAction.testFile,
+            child: Text('Share Flutter test (.dart)'),
+          ),
         ],
       );
 
@@ -93,18 +108,48 @@ class _ShareCaptureButtonState extends State<ShareCaptureButton> {
       await widget.onOpenCapture?.call();
       return;
     }
+    if (action == CaptureShareAction.bugReport) {
+      await widget.onReportBug?.call();
+      return;
+    }
     final events = widget.events();
     if (events.isEmpty) {
       _notify('Capture some traffic first');
       return;
     }
 
-    final har = action == CaptureShareAction.harFile;
-    final asFile = har ||
-        action == CaptureShareAction.reportFile ||
-        action == CaptureShareAction.jsonFile;
-    final json = action == CaptureShareAction.json ||
-        action == CaptureShareAction.jsonFile;
+    final (asFile, copied, extension, mimeType) = switch (action) {
+      CaptureShareAction.harFile => (
+          true,
+          'HAR copied',
+          '.har',
+          'application/json'
+        ),
+      CaptureShareAction.postmanFile => (
+          true,
+          'Postman collection copied',
+          '.postman_collection.json',
+          'application/json'
+        ),
+      CaptureShareAction.testFile => (
+          true,
+          'Test copied',
+          '_test.dart',
+          'text/plain'
+        ),
+      CaptureShareAction.json || CaptureShareAction.jsonFile => (
+          action == CaptureShareAction.jsonFile,
+          'JSON copied',
+          '.json',
+          'application/json'
+        ),
+      _ => (
+          action == CaptureShareAction.reportFile,
+          'Report copied',
+          '.txt',
+          'text/plain'
+        ),
+    };
     final box = context.findRenderObject();
     final origin = box is RenderBox && box.hasSize
         ? box.localToGlobal(Offset.zero) & box.size
@@ -113,17 +158,16 @@ class _ShareCaptureButtonState extends State<ShareCaptureButton> {
     try {
       final content = switch (action) {
         CaptureShareAction.harFile => await runOnEvents(encodeEchoHar, events),
+        CaptureShareAction.postmanFile =>
+          await runOnEvents(encodeEchoPostman, events),
+        CaptureShareAction.testFile =>
+          await runOnEvents(encodeEchoFlowTest, events),
         CaptureShareAction.json ||
         CaptureShareAction.jsonFile =>
           await runOnEvents(_encodePretty, events),
         _ => await buildCaptureReport(events),
       };
       if (!mounted) return;
-      final copied = har
-          ? 'HAR copied'
-          : json
-              ? 'JSON copied'
-              : 'Report copied';
       if (action == CaptureShareAction.copyReport || kIsWeb && !asFile) {
         await _copy(content, copied);
         return;
@@ -131,13 +175,8 @@ class _ShareCaptureButtonState extends State<ShareCaptureButton> {
       try {
         await shareEchoCapture(
           content,
-          fileName: json
-              ? widget.fileName
-              : widget.fileName.replaceFirst(
-                  RegExp(r'\.json$'),
-                  har ? '.har' : '.txt',
-                ),
-          mimeType: json || har ? 'application/json' : 'text/plain',
+          fileName: widget.fileName.replaceFirst(RegExp(r'\.json$'), extension),
+          mimeType: mimeType,
           asFile: asFile,
           origin: origin,
         );

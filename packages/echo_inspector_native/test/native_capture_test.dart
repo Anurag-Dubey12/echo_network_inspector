@@ -62,6 +62,35 @@ void main() {
     await emit({...request, 'id': 'unfinished'});
     await native.stop();
     expect(inspector.events.last.phase, NetworkPhase.cancelled);
+
+    // Headers and bodies are opt-in, and the same redaction applies.
+    final arguments = <Object?>[];
+    messenger.setMockMethodCallHandler(
+      const MethodChannel(channel),
+      (call) async {
+        if (call.method == 'listen') arguments.add(call.arguments);
+        return null;
+      },
+    );
+    inspector.clear();
+    final full = EchoNativeCapture(inspector, captureBodies: true)..start();
+    await Future<void>.delayed(Duration.zero);
+    expect(arguments, [
+      {'maxBodyBytes': 0x7fffffff},
+    ]);
+    await emit({
+      ...request,
+      'headers': {
+        'Authorization': 'private',
+        'Content-Type': 'application/json'
+      },
+      'body': Uint8List.fromList('{"item":1,"password":"private"}'.codeUnits),
+    });
+    final captured = inspector.events.single;
+    expect(captured.headers['Authorization'], '[REDACTED]');
+    expect(captured.payload, contains('"item": 1'));
+    expect(captured.payload, isNot(contains('private')));
+    await full.stop();
     messenger.setMockMethodCallHandler(const MethodChannel(channel), null);
   });
 }
