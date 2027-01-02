@@ -75,6 +75,8 @@ bool _matchesTerm(InspectionEntry entry, _QueryTerm term) {
         (event.label.toLowerCase().startsWith(value) ||
             // A browser calls this level "warn".
             event.isWebConsole && value == 'warning' && event.label == 'warn'),
+    'tag' =>
+      entry.isLog && (event.details?.toLowerCase().contains(value) ?? false),
     'method' => entry.isHttp && event.label.toLowerCase() == value,
     'phase' => event.phase.name.toLowerCase() == value,
     'event' => entry.socketEventName?.toLowerCase().contains(value) ?? false,

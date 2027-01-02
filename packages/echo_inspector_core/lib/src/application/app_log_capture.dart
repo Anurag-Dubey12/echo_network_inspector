@@ -1,12 +1,18 @@
 import 'package:flutter/foundation.dart';
 
 import '../domain/enums/echo_log_level.dart';
-import 'inspector.dart';
 
-/// Mirrors debugPrint and uncaught errors while preserving existing handlers.
+/// Mirrors debugPrint and uncaught errors to [log] while preserving existing handlers.
 ///
 /// Returns a callback that stops the capture.
-VoidCallback startAppLogCapture(EchoNetworkInspector inspector) {
+VoidCallback startAppLogCapture(
+  void Function(
+    String message, {
+    required EchoLogLevel level,
+    String? tag,
+    StackTrace? stackTrace,
+  }) log,
+) {
   var active = true;
   // Flutter prints each error through debugPrint. Record it once, as an error.
   var reporting = false;
@@ -15,14 +21,14 @@ VoidCallback startAppLogCapture(EchoNetworkInspector inspector) {
   void print(String? message, {int? wrapWidth}) {
     previousPrint(message, wrapWidth: wrapWidth);
     if (active && !reporting && message != null) {
-      inspector.log(message, level: EchoLogLevel.debug, tag: 'debugPrint');
+      log(message, level: EchoLogLevel.debug, tag: 'debugPrint');
     }
   }
 
   final previousError = FlutterError.onError;
   void onError(FlutterErrorDetails details) {
     if (active && !details.silent) {
-      inspector.log(
+      log(
         details.exceptionAsString(),
         level: EchoLogLevel.error,
         tag: details.library ?? 'Flutter',
@@ -42,7 +48,7 @@ VoidCallback startAppLogCapture(EchoNetworkInspector inspector) {
   final previousUncaught = dispatcher.onError;
   bool onUncaught(Object error, StackTrace stack) {
     if (active) {
-      inspector.log(
+      log(
         '$error',
         level: EchoLogLevel.error,
         tag: 'Uncaught',

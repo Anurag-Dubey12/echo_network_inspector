@@ -4,7 +4,9 @@ import 'dart:typed_data' show Uint8List;
 import 'package:flutter/foundation.dart'
     show ChangeNotifier, kDebugMode, protected;
 
+import '../domain/echo_capture_filter.dart';
 import '../domain/echo_history_store.dart';
+import '../domain/echo_log_handler.dart';
 import '../domain/echo_mock.dart';
 import '../domain/echo_replay_request.dart';
 import '../domain/enums/echo_log_level.dart';
@@ -22,9 +24,11 @@ import 'capture_event_factory.dart';
 import 'capture_history_writer.dart';
 import 'capture_sanitizer.dart';
 import 'capture_timeline.dart';
+import 'console_printer.dart';
 import 'echo_breakpoints.dart';
 import 'echo_mocks.dart';
 import 'echo_sockets.dart';
+import 'ignored_sessions.dart';
 import 'replay_preview.dart';
 import 'restore_capture_event.dart';
 part 'network_recorder.dart';
@@ -44,6 +48,9 @@ class EchoNetworkInspector extends ChangeNotifier {
     bool capturePayloads = true,
     this.safeMode = false,
     this.onFailure,
+    this.onLog,
+    this.filter,
+    this.printToConsole = false,
     this.capturePlainText = false,
     this.replayHandler,
     this.allowReplayMutations = false,
@@ -111,6 +118,20 @@ class EchoNetworkInspector extends ChangeNotifier {
   /// nothing anywhere.
   final NetworkFailureHandler? onFailure;
 
+  /// Runs after each app log, for example to add it to a crash report.
+  ///
+  /// The text is in [NetworkEvent.payload], masked as in [events]. Logs that
+  /// the handler itself writes are left out. Safe mode records no logs.
+  final EchoLogHandler? onLog;
+
+  /// Calls and logs to leave out of the capture.
+  final EchoCaptureFilter? filter;
+
+  /// Also prints each finished call and each [log] to the computer's console.
+  ///
+  /// Logs from [captureAppLogs] are already there, so they are not repeated.
+  final bool printToConsole;
+
   /// Optional app transport. Replay uses the redacted capture.
   final EchoReplayHandler? replayHandler;
   final bool allowReplayMutations;
@@ -124,6 +145,9 @@ class EchoNetworkInspector extends ChangeNotifier {
   int _sequence = 0;
   bool _disposed = false;
   bool _notificationScheduled = false;
+  bool _handlingLog = false;
+
+  late final _ignored = IgnoredSessions(filter);
 
   bool get isCapturing => enabled && !_disposed;
 
@@ -212,8 +236,30 @@ class EchoNetworkInspector extends ChangeNotifier {
     String? tag,
     Object? error,
     StackTrace? stackTrace,
+  }) =>
+      _log(
+        message,
+        level: level,
+        tag: tag,
+        error: error,
+        stackTrace: stackTrace,
+        print: printToConsole,
+      );
+
+  void _log(
+    String message, {
+    required EchoLogLevel level,
+    String? tag,
+    Object? error,
+    StackTrace? stackTrace,
+    bool print = false,
   }) {
-    if (!isCapturing || safeMode) return;
+    if (!isCapturing ||
+        safeMode ||
+        _handlingLog ||
+        (filter?.ignoresLog(level, message, tag) ?? false)) {
+      return;
+    }
     final session = beginCaptureSession();
     final (event, size) = _captures.log(
       id: ++_sequence,
@@ -229,6 +275,7 @@ class EchoNetworkInspector extends ChangeNotifier {
       ].join('\n'),
     );
     _append(event, size);
+    if (print) printConsoleEvent(event);
   }
 
   /// Logs debugPrint output, Flutter errors, and uncaught errors automatically.
@@ -244,7 +291,7 @@ class EchoNetworkInspector extends ChangeNotifier {
   void Function()? _stopLogs;
 
   void Function() _startLogs() {
-    final stop = startAppLogCapture(this);
+    final stop = startAppLogCapture(_log);
     return () {
       stop();
       _stopLogs = null;
@@ -262,10 +309,26 @@ class EchoNetworkInspector extends ChangeNotifier {
       return;
     }
     _timeline.add(event, size: size);
+    if (event.isAppLog && onLog != null) {
+      scheduleMicrotask(() => _report(event));
+    }
     onRecorded(event);
     _history?.schedule(() => events);
     _scheduleNotification();
   }
+
+  void _report(NetworkEvent log) {
+    // A handler that prints would otherwise record its own output forever.
+    _handlingLog = true;
+    try {
+      onLog?.call(log);
+    } finally {
+      _handlingLog = false;
+    }
+  }
+
+  bool _ignores(int session, Uri? uri) =>
+      _ignored.contains(session, uri, listed: _timeline.hasRequest(session));
 
   /// Runs for each stored event. Subclasses can forward it elsewhere.
   @protected
@@ -281,7 +344,8 @@ class EchoNetworkInspector extends ChangeNotifier {
     if (!isCapturing ||
         event.isHttpExchange &&
             event.phase != NetworkPhase.request &&
-            !_timeline.hasRequest(session)) {
+            !_timeline.hasRequest(session) ||
+        _ignores(session, Uri.tryParse(event.url ?? ''))) {
       return;
     }
     final safe = restoreCaptureEvent(
@@ -469,7 +533,8 @@ class EchoNetworkInspector extends ChangeNotifier {
     bool mocked = false,
   }) {
     if (!isCapturing ||
-        requiresRetainedRequest && !_timeline.hasRequest(session)) {
+        requiresRetainedRequest && !_timeline.hasRequest(session) ||
+        _ignores(session, uri)) {
       return;
     }
 
@@ -505,6 +570,9 @@ class EchoNetworkInspector extends ChangeNotifier {
       },
     );
     _append(event, size);
+    if (printToConsole) {
+      printConsoleEvent(event, start: _timeline.rowStart(event));
+    }
   }
 
   /// Removes captured entries and their stored session associations.

@@ -29,7 +29,7 @@ Future<void> showSearchHelpDialog(BuildContext context) => showDialog<void>(
             ),
             SizedBox(height: 8),
             Text(
-              'Filters include status, method, host, path, screen, body, header, duration, is:mocked, is:pinned, is:log, note, isolate, level, flow, protocol, source, platform, phase, and event. Use quotes around values with spaces.',
+              'Filters include status, method, host, path, screen, body, header, duration, is:mocked, is:pinned, is:log, tag, note, isolate, level, flow, protocol, source, platform, phase, and event. Use quotes around values with spaces.',
             ),
           ],
         ),

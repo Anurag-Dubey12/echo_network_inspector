@@ -18,7 +18,11 @@
 - Share calls as a Postman collection.
 - Pin calls and add notes. Pinned calls stay after **Clear traffic**.
 - Show calls from background isolates with `EchoInspector(captureIsolates: true)` and `echoForIsolate`.
-- Add separate `echo_inspector_grpc`, `echo_inspector_mqtt`, and `echo_inspector_firestore` packages.
+- Get a pop-up after a failed call, an error, or every call with `EchoInspector(alerts: EchoAlerts.failures)`.
+- Log screens with `EchoRouteObserver`, and color logs by tag. Search them with `tag:`.
+- Leave out noisy calls and logs with `EchoCaptureFilter`.
+- Send app logs to a crash reporter with `onLog`, and print calls and logs to the console with `printToConsole`.
+- Add separate `echo_inspector_grpc`, `echo_inspector_mqtt`, `echo_inspector_firestore`, `echo_inspector_bloc`, and `echo_inspector_riverpod` packages.
 
 ## 0.7.0
 

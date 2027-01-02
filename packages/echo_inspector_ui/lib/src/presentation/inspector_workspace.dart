@@ -36,6 +36,7 @@ class InspectorWorkspace extends StatefulWidget {
     super.key,
     this.selectedPanel,
     this.initialFlow,
+    this.initialEvent,
   })  : inspector = live,
         snapshot = null,
         fileName = null,
@@ -50,6 +51,7 @@ class InspectorWorkspace extends StatefulWidget {
         fileName = null,
         selectedPanel = null,
         initialFlow = null,
+        initialEvent = null,
         liveComparisonSource = null;
 
   const InspectorWorkspace.snapshot(
@@ -62,6 +64,7 @@ class InspectorWorkspace extends StatefulWidget {
         snapshot = events,
         fileName = name,
         remote = null,
+        initialEvent = null,
         selectedPanel = null;
 
   final EchoNetworkInspector? inspector;
@@ -70,6 +73,9 @@ class InspectorWorkspace extends StatefulWidget {
   final String? fileName;
   final ValueNotifier<InspectorPanel>? selectedPanel;
   final NetworkTrace? initialFlow;
+
+  /// An entry to open on top of the timeline right away.
+  final NetworkEvent? initialEvent;
   final EchoNetworkInspector? liveComparisonSource;
 
   @override
@@ -116,6 +122,17 @@ class _InspectorWorkspaceState extends State<InspectorWorkspace>
       UnseenFailures.of(live).markSeen(live);
     }
     widget.selectedPanel?.addListener(_selectPanel);
+    if (widget.initialEvent case final event?) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _openEvent(event));
+    }
+  }
+
+  void _openEvent(NetworkEvent event) {
+    if (!mounted) return;
+    final entry = _entriesFor(_events)
+        .where((entry) => entry.event.id == event.id)
+        .lastOrNull;
+    if (entry != null) _open(entry, null);
   }
 
   @override

@@ -5,11 +5,13 @@ import 'package:flutter/material.dart';
 import 'package:echo_inspector_core/echo_inspector_core.dart';
 import '../infrastructure/app_screenshot.dart';
 import 'dialogs/clear_traffic_dialog.dart';
+import 'enums/echo_alerts.dart';
 import 'enums/inspector_panel.dart';
 import 'enums/launcher_action.dart';
 import 'inspector_workspace.dart';
 import 'models/unseen_failures.dart';
 import 'pages/bug_report_page.dart';
+import 'widgets/capture_alert.dart';
 import 'widgets/inspector_launcher.dart';
 import 'widgets/launcher_actions.dart';
 
@@ -29,6 +31,7 @@ class EchoInspectorOverlay extends StatefulWidget {
     required this.child,
     this.alignment = AlignmentDirectional.centerEnd,
     this.showWhenEmpty = true,
+    this.alerts = EchoAlerts.none,
   });
 
   final EchoNetworkInspector inspector;
@@ -38,6 +41,9 @@ class EchoInspectorOverlay extends StatefulWidget {
 
   /// Whether the launcher is visible before any traffic is captured.
   final bool showWhenEmpty;
+
+  /// Which events show a pop-up. Tapping one opens its details.
+  final EchoAlerts alerts;
 
   @override
   State<EchoInspectorOverlay> createState() => _EchoInspectorOverlayState();
@@ -49,7 +55,9 @@ class _EchoInspectorOverlayState extends State<EchoInspectorOverlay> {
   ValueNotifier<InspectorPanel>? _selectedPanel;
   bool _showingActions = false;
 
-  Future<void> _open({InspectorPanel? panel}) async {
+  bool get _isOpen => _inspectorRoute?.isActive ?? false;
+
+  Future<void> _open({InspectorPanel? panel, NetworkEvent? event}) async {
     final navigator = widget.navigatorKey.currentState;
     if (navigator == null) return;
     if (_inspectorRoute case final active? when active.isActive) {
@@ -64,11 +72,14 @@ class _EchoInspectorOverlayState extends State<EchoInspectorOverlay> {
       builder: (_) => InspectorWorkspace.live(
         inspector,
         selectedPanel: selectedPanel,
+        initialEvent: event,
       ),
     );
     _inspectorRoute = route;
     _selectedPanel = selectedPanel;
     final popped = navigator.push(route);
+    // An alert must not cover the inspector.
+    setState(() {});
     // The inspector route may outlive the launcher or its pop animation.
     unawaited(route.completed.whenComplete(selectedPanel.dispose));
     await popped;
@@ -84,7 +95,7 @@ class _EchoInspectorOverlayState extends State<EchoInspectorOverlay> {
     if (menuContext == null) return;
     final inspector = widget.inspector;
     // Under an open inspector, the app's own screen is already kept.
-    if (!(_inspectorRoute?.isActive ?? false)) {
+    if (!_isOpen) {
       rememberAppScreen(inspector, context);
     }
     setState(() => _showingActions = true);
@@ -161,7 +172,7 @@ class _EchoInspectorOverlayState extends State<EchoInspectorOverlay> {
                   final total = inspector.entryCount;
                   final paused = inspector.breakpoints.paused.length;
                   final failures = UnseenFailures.of(inspector);
-                  if (_inspectorRoute?.isActive ?? false) {
+                  if (_isOpen) {
                     failures.markSeen(inspector);
                   }
                   final hasFailure = failures.check(inspector);
@@ -207,6 +218,20 @@ class _EchoInspectorOverlayState extends State<EchoInspectorOverlay> {
               ),
             ),
           ),
+          if (widget.alerts != EchoAlerts.none &&
+              widget.inspector.isCapturing &&
+              !widget.inspector.safeMode)
+            Positioned.fill(
+              child: SafeArea(
+                minimum: const EdgeInsets.all(12),
+                child: CaptureAlert(
+                  inspector: widget.inspector,
+                  alerts: widget.alerts,
+                  isInspectorOpen: () => _isOpen,
+                  onOpen: (event) => _open(event: event),
+                ),
+              ),
+            ),
         ],
       );
 }

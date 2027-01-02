@@ -20,6 +20,9 @@ export 'src/application/mock_set_codec.dart'
 export 'src/application/track_operation.dart' show EchoOperations;
 export 'src/domain/echo_history_store.dart';
 export 'src/domain/echo_breakpoint.dart' show EchoBreakpoint;
+export 'src/domain/echo_capture_filter.dart'
+    show EchoCaptureFilter, EchoLogFilter;
+export 'src/domain/echo_log_handler.dart' show EchoLogHandler;
 export 'src/domain/echo_mock.dart' show EchoMock;
 export 'src/domain/echo_replay_request.dart';
 export 'src/domain/enums/echo_log_level.dart' show EchoLogLevel;

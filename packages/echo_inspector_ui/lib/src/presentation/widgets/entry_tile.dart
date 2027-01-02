@@ -16,10 +16,20 @@ Color entryAccent(BuildContext context, InspectionEntry entry) {
   if (entry.cancelled) return colors.onSurfaceVariant;
   if (entry.partial) return colors.tertiary;
   if (entry.graphQlOutcomeUnavailable) return colors.onSurfaceVariant;
+  if (entry.isLog && entry.event.details != null) {
+    return tagColor(context, entry.event.details!);
+  }
   final statusGroup = (entry.event.statusCode ?? 0) ~/ 100;
   if (statusGroup == 2) return inspectorSuccess(context);
   if (statusGroup == 3) return colors.secondary;
   return colors.primary;
+}
+
+/// A stable color for each log tag, so related logs stand out together.
+Color tagColor(BuildContext context, String tag) {
+  final hue = tag.codeUnits.fold(7, (hash, unit) => (hash * 31 + unit) % 360);
+  final dark = Theme.of(context).brightness == Brightness.dark;
+  return HSLColor.fromAHSL(1, hue.toDouble(), 0.6, dark ? 0.75 : 0.3).toColor();
 }
 
 String sourceLabel(NetworkSource source) => switch (source) {

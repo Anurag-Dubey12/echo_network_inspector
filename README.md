@@ -104,6 +104,9 @@ See the [full example app](https://pub.dev/packages/echo_network_inspector/examp
 | Know which screen made a call | [Screen names](#see-which-screen-made-a-call) |
 | Check what is inside a token and when it expires | [Tokens](#read-a-token) |
 | See what the app was doing when a call failed | [App logs](#show-app-logs-beside-traffic) |
+| See BLoC, Riverpod, and screen changes beside calls | [State and screens](#see-state-and-screen-changes) |
+| Get a pop-up when a call fails | [Alerts](#get-an-alert-when-a-call-fails) |
+| Hide noisy calls, such as analytics | [Filters](#leave-out-noisy-calls-and-logs) |
 | Send a call again | [Replay](#replay-an-http-request) |
 | **Test** an empty list, a 500 error, or an expired session | [Mocks](#mock-an-http-response) |
 | Test without internet or on a bad connection | [Network presets](#simulate-the-network) |
@@ -315,6 +318,7 @@ Tap a chip such as **Errors**, **Slow**, or **Logs**, or type in the search box.
 | `is:mocked` | Calls that ECHO faked or changed |
 | `is:pinned` | Calls you pinned |
 | `is:log level:error` | Errors from app logs |
+| `tag:bloc` | Logs with this tag |
 
 The **Waterfall** tab shows which calls overlap. **Statistics** summarizes success rate and speed. Open a call for **Copy cURL**, **Copy body**, **Mock this call**, and **Compare call**.
 
@@ -399,6 +403,50 @@ inspector.log('Payment failed', level: EchoLogLevel.error, error: error);
 ```
 
 If you use a crash reporter such as Crashlytics, set it up **before** ECHO so both keep working. Plain `print` is not recorded. ECHO masks text such as `token: abc` when you copy or share, but it cannot recognize every secret in a sentence, so keep secrets out of logs.
+
+Each tag gets its own color, so use tags such as `Checkout` or `Payments` as your own log types. To send logs to a crash reporter too:
+
+```dart
+final inspector = EchoInspector(
+  captureLogs: true,
+  onLog: (log) => myCrashReporter.log('${log.label}: ${log.payload}'),
+);
+```
+
+Add `printToConsole: true` to also print your own logs and every finished call in your computer's console.
+
+### See state and screen changes
+
+Follow the whole story in one list: *button pressed → API call → new state → next screen*.
+
+| To log | Do this |
+| --- | --- |
+| BLoC and Cubit | Add [echo_inspector_bloc](https://pub.dev/packages/echo_inspector_bloc) and set `Bloc.observer = EchoBlocObserver(inspector)` |
+| Riverpod 3 | Add [echo_inspector_riverpod](https://pub.dev/packages/echo_inspector_riverpod) and pass `EchoProviderObserver(inspector)` to `ProviderScope(observers: [...])` |
+| Screens | Pass `EchoRouteObserver(inspector)` to `MaterialApp(navigatorObservers: [...])` or `GoRouter(observers: [...])` |
+
+Only type names are logged, because states often hold personal data. Set `includeValues: true` on the BLoC or Riverpod observer to add the values. Screens need a route name.
+
+### Get an alert when a call fails
+
+```dart
+final inspector = EchoInspector(alerts: EchoAlerts.failures);
+```
+
+A small pop-up appears at the top of the app after a failed call or an error log, and closes after a few seconds. Tap it to open the details. Use `EchoAlerts.all` to see every finished call. Alerts are off by default.
+
+### Leave out noisy calls and logs
+
+```dart
+final inspector = EchoInspector(
+  filter: EchoCaptureFilter(
+    ignoreUrls: ['/health', '*/analytics/*', 'cdn.example.com'],
+    ignoreLog: (level, message, tag) => tag == 'Animation',
+  ),
+);
+```
+
+URLs follow the same rules as [mocks](#mock-an-http-response): `*` matches any text, and a path such as `/health` matches every host. Ignored calls still run, but ECHO does not list them, count them, or pass them to `onFailure`.
 
 ### Replay an HTTP request
 
@@ -592,7 +640,11 @@ final inspector = EchoInspector(
 | `captureAllHttp` | `false` | Records Dart HTTP calls from clients you did not connect |
 | `captureIsolates` | `false` | Shows calls that background isolates record with `echoForIsolate` |
 | `captureLogs` | `false` | Records `debugPrint` output and uncaught errors |
+| `alerts` | `EchoAlerts.none` | Shows a pop-up after failures or after every call |
+| `filter` | None | Leaves out the calls and logs you choose |
+| `printToConsole` | `false` | Also prints finished calls and your own logs to the computer's console |
 | `onFailure` | None | Runs your code after each failed call |
+| `onLog` | None | Runs your code after each app log |
 | `safeMode` | `false` | Keeps only failed calls, without private data. Made for live apps |
 | `maxEvents` | `500` | Limits how many calls are kept |
 | `maxRetainedBytes` | 64 MiB | Limits memory used by bodies and drops the oldest calls first. `0` removes the limit |
@@ -646,7 +698,7 @@ Most apps keep one inspector for their whole life. If a shorter-lived object own
 | Problem | Fix |
 | --- | --- |
 | The circle does not appear | Pass `inspector.navigatorKey` to `MaterialApp` or GoRouter. Check that this is a debug build, or set `enabled` |
-| A call is missing | It used a client that is not connected. Try `captureAllHttp: true`, and create the inspector before other clients |
+| A call is missing | It matches your `filter`, or it used a client that is not connected. Try `captureAllHttp: true`, and create the inspector before other clients |
 | A Dio error is missing | Add ECHO before the interceptor that rejects the call |
 | The body says `Capture limit exceeded` | You set `maxPayloadBytes`, or the call moved a file over 5 MiB, such as a video |
 | The body says `[Text payload omitted]` | Set `capturePlainText: true` |
@@ -660,7 +712,7 @@ Still stuck? [Open an issue](https://github.com/Anurag-Dubey12/echo_network_insp
 
 ## Install only what you need
 
-`echo_network_inspector` includes everything except native, gRPC, MQTT, and Firestore capture. To keep an app smaller, install the core and the parts you use instead:
+`echo_network_inspector` includes everything except native, gRPC, MQTT, Firestore, BLoC, and Riverpod capture. To keep an app smaller, install the core and the parts you use instead:
 
 | Package | Use it for |
 | --- | --- |
@@ -674,6 +726,8 @@ Still stuck? [Open an issue](https://github.com/Anurag-Dubey12/echo_network_insp
 | [echo_inspector_grpc](https://pub.dev/packages/echo_inspector_grpc) | gRPC clients |
 | [echo_inspector_mqtt](https://pub.dev/packages/echo_inspector_mqtt) | `mqtt_client` connections |
 | [echo_inspector_firestore](https://pub.dev/packages/echo_inspector_firestore) | Cloud Firestore |
+| [echo_inspector_bloc](https://pub.dev/packages/echo_inspector_bloc) | BLoC and Cubit logs |
+| [echo_inspector_riverpod](https://pub.dev/packages/echo_inspector_riverpod) | Riverpod 3 logs |
 
 ## Contribute
 

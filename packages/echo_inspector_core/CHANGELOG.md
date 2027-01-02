@@ -11,6 +11,7 @@
 - Add `startNetworkCheck` to verify network use in tests.
 - Add `encodeEchoPostman`.
 - Add `isolates.dart` with `shareEchoWithIsolates` and `echoForIsolate`.
+- Add `EchoCaptureFilter`, `onLog`, and `printToConsole`.
 - Move event building out of `EchoNetworkInspector` into its own class.
 
 ## 0.3.1

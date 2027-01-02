@@ -32,6 +32,9 @@ jobs:
           channel: stable
           flutter-version: ${{ matrix.version }}
           cache: true
+      - name: Leave out the package that needs Dart 3.7
+        if: matrix.flutter == '3.24.0'
+        run: rm -r packages/echo_inspector_riverpod
       - run: dart tool/bootstrap.dart
       - name: Resolve local packages
         shell: bash
@@ -55,6 +58,11 @@ jobs:
       - run: flutter test --no-pub
         working-directory: packages/echo_inspector_firestore
       - run: flutter test --no-pub
+        working-directory: packages/echo_inspector_bloc
+      - run: flutter test --no-pub
+        if: matrix.flutter == 'stable'
+        working-directory: packages/echo_inspector_riverpod
+      - run: flutter test --no-pub
         working-directory: example
       - name: Check the DevTools extension
         if: matrix.flutter == 'stable'
@@ -75,6 +83,7 @@ jobs:
       matrix:
         package:
           - .
+          - packages/echo_inspector_bloc
           - packages/echo_inspector_core
           - packages/echo_inspector_dio
           - packages/echo_inspector_firestore
@@ -82,6 +91,7 @@ jobs:
           - packages/echo_inspector_http
           - packages/echo_inspector_mqtt
           - packages/echo_inspector_native
+          - packages/echo_inspector_riverpod
           - packages/echo_inspector_ui
           - packages/echo_inspector_websocket
           - packages/echo_inspector_webview

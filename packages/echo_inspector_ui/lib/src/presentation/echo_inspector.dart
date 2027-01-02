@@ -4,6 +4,7 @@ import 'package:echo_inspector_core/echo_inspector_core.dart';
 import 'package:echo_inspector_core/isolates.dart';
 import 'package:flutter/material.dart';
 
+import 'enums/echo_alerts.dart';
 import 'inspector_navigation.dart';
 import 'inspector_theme.dart';
 
@@ -16,7 +17,8 @@ class EchoInspector extends EchoNetworkInspector {
   /// traffic. See [captureAppLogs]. Set [captureAllHttp] to record dart:io HTTP
   /// calls that no adapter records, including `Image.network`. See
   /// [attachEchoAutoCapture]. Set [captureIsolates] to show calls that
-  /// background isolates record with [echoForIsolate].
+  /// background isolates record with [echoForIsolate]. Set [alerts] to show a
+  /// short pop-up after a failure or after every call.
   EchoInspector({
     super.enabled,
     super.showOverlayBubble,
@@ -27,6 +29,9 @@ class EchoInspector extends EchoNetworkInspector {
     super.capturePayloads,
     super.safeMode,
     super.onFailure,
+    super.onLog,
+    super.filter,
+    super.printToConsole,
     super.capturePlainText,
     super.replayHandler,
     super.allowReplayMutations,
@@ -36,6 +41,7 @@ class EchoInspector extends EchoNetworkInspector {
     bool captureLogs = false,
     bool captureAllHttp = false,
     bool captureIsolates = false,
+    EchoAlerts alerts = EchoAlerts.none,
     ThemeMode themeMode = ThemeMode.dark,
   }) {
     echoInspectorThemeMode.value = themeMode;
@@ -47,6 +53,7 @@ class EchoInspector extends EchoNetworkInspector {
       inspector: this,
       navigatorKey: navigatorKey,
       showWhenEmpty: showWhenEmpty,
+      alerts: alerts,
     );
   }
 
